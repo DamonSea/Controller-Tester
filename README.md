@@ -6,7 +6,7 @@ Works with the DualSense, DualShock 4, Xbox controllers, the Switch 2 Pro Contro
 
 ## Running it
 
-The easiest way is GitHub Pages. In the repo settings open Pages, pick the `main` branch and the root folder, and the tester will be live at `https://damonsea.github.io/controller-tester/`.
+The easiest way is GitHub Pages. In the repo settings open Pages, pick the `main` branch and the root folder, and the tester will be live at `https://damonsea.github.io/Controller-Tester/`.
 
 To run it straight from your computer, open `controller-tester-standalone.html` in Chrome or Edge. It has the 3D DualSense model built in, so it works without a web server. (`index.html` loads the model from `dualsense.glb` next to it, which only works when the page is hosted.)
 
