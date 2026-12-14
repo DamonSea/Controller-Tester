@@ -1,5 +1,10 @@
 # Controller Tester
 
+<p align="center">
+  <a href="https://damonsea.github.io/Controller-Tester/"><img alt="Play" src="https://img.shields.io/badge/%E2%96%B6%EF%B8%8E%20%20Play-7b4dff?style=for-the-badge&labelColor=7b4dff" height="48"></a>
+</p>
+<p align="center">Opens the tester in your browser. Plug in a controller and press any button.</p>
+
 A browser controller tester inspired by the Joypad tester. Plug in a controller and every button, stick and trigger lights up live on a drawing of that controller, with a full set of tests and tools underneath.
 
 Works with the DualSense, DualShock 4, Xbox controllers, the Switch 2 Pro Controller, Joy-Con 2 and the GameCube controller, plus most other standard gamepads.
