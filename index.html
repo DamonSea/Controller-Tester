@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Controller Tester</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a precise instrument panel, quiet until you touch the controller.
+   IDEA: a bench-test rig: the controller on a lit stage, every readout beside it on one screen.
+   PICTURE: a large line drawing of the connected controller whose parts light up live.
+   COLOUR and TYPE: near-black ground, white hardware, one violet signal; Inter with tabular numbers.
+   LAYOUT: slim toolbar; controller + chips left, readouts and tabbed tools right; overlay and compare as full views. */
+:root{color-scheme:dark;--bg:#07070b;--panel:#0d0d14;--panel2:#13131c;--line:#24242f;--ink:#ececf3;--mute:#8d8d9f;--acc:#7b4dff;--acc2:#c3b1ff;--ok:#5fe0a0;--warn:#ffb547;--bad:#ff6b7a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+body{overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+.app{max-width:1360px;margin:0 auto;padding:clamp(10px,2.4vw,36px)}
+.shellc{border:1px solid var(--line);border-radius:34px;padding:clamp(12px,1.6vw,22px);background:radial-gradient(55% 45% at 50% 32%,#1d1636 0%,transparent 70%),#0a0a10;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:14px 18px}
+header.top{padding:12px 16px;background:#0c0c12cc}
+.row1{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+.dot{width:11px;height:11px;border-radius:50%;background:#55556a;flex:none}.dot.on{background:var(--ok);box-shadow:0 0 10px #5fe0a080}
+h1{font-size:18px;font-weight:600;margin:0;line-height:1.2;white-space:nowrap}
+.meta{color:var(--mute);font-size:13px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{border:0;background:none;padding:0 14px;height:36px;font-weight:600;font-size:14px;color:var(--mute)}
+.seg button.on{background:#2a2440;color:var(--ink);box-shadow:inset 0 0 0 1px #5a4c8a;border-radius:12px}
+.ib span{display:none}.ib{height:36px;min-width:44px;border:1px solid var(--line);border-radius:20px;background:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 11px;color:#b9b9c8;font-size:14px;font-weight:500}
+.ib:hover{background:var(--panel2)}.ib.on{color:var(--acc2);border-color:#4a3d7a}
+.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib.attn{color:#fff;border-color:var(--acc);background:#2a2440;animation:tp 1.6s ease-in-out infinite}
+.slots{display:flex;gap:2px;margin-left:auto}
+.slots button{min-width:38px;height:32px;border-radius:9px;border:1px solid transparent;background:none;color:#4d4d5e;font-weight:600;font-size:13px}
+.slots button.c{color:var(--mute)}.slots button.a{color:var(--ink);border-color:var(--line);background:var(--panel2)}
+#svgHost,#cmpWrap{position:absolute;inset:0}
+#svgHost svg{width:100%;height:100%;display:block}
+.body,.shell{fill:#fbfbfd;stroke:#121218;stroke-width:2;stroke-linejoin:round}
+.zone{fill:none;stroke:#121218;stroke-width:1.4;stroke-dasharray:4 5}
+.dec{fill:none;stroke:#121218;stroke-width:1.5}
+.btn{transition:fill .05s}.btn.on{fill:var(--acc)}
+.capg .cap{fill:#fbfbfd;stroke:#121218;stroke-width:2}.capg.on .cap{fill:var(--acc2)}
+.fill{fill:var(--acc)}
+.glyph{font:500 21px Inter,sans-serif;fill:#22222c;text-anchor:middle;dominant-baseline:central;pointer-events:none}.glyph.on{fill:#fff}
+.tdot{fill:var(--acc);stroke:#fff;stroke-width:2}
+.target,.capg.target .cap{stroke:var(--acc)!important;stroke-width:6!important;animation:tp 1s ease-in-out infinite}
+@keyframes tp{50%{stroke-opacity:.25;opacity:.85}}
+.overlay{position:absolute;left:50%;transform:translateX(-50%);bottom:4px;width:max-content;max-width:94%;text-align:center;background:#0d0d14f2;border:1px solid var(--line);border-radius:14px;padding:10px 16px;color:var(--mute);font-size:14px;z-index:2}
+.overlay b{color:var(--ink);display:block;font-weight:600}
+.overlay.top{top:4px;bottom:auto;border-color:#5a4c8a}
+#wiz b{font-size:17px;margin-bottom:2px}#wizMsg{color:var(--ink);font-size:16px;font-weight:500}
+.act{display:inline-flex;align-items:center;margin:8px 4px 0;height:38px;padding:0 14px;border-radius:11px;border:1px solid #4a3d7a;background:#2a2440;color:var(--ink);font-weight:600;font-size:14px}
+.act.ghost{background:var(--panel2);border-color:var(--line)}
+.stage{position:relative;height:clamp(250px,40vh,520px);margin:4px auto 0;width:min(100%,780px)}
+.lower{display:grid;grid-template-columns:190px minmax(0,1fr);gap:14px;align-items:start}
+.stats{display:flex;flex-direction:column;gap:12px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 18px}
+.stat b{display:block;font-size:24px;font-weight:600;line-height:1.15}
+.live{padding:16px 22px 18px}
+details>summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;font-size:16px}
+details>summary::-webkit-details-marker{display:none}
+.chev{width:16px;height:16px;stroke:var(--acc2);fill:none;stroke-width:2.4;transition:transform .15s}
+details:not([open]) .chev{transform:rotate(-90deg)}
+.ib.round{margin-left:auto;width:40px;height:40px;min-width:0;padding:0;border-radius:50%}
+.liverow{display:flex;justify-content:center;align-items:center;gap:clamp(20px,4vw,56px);flex-wrap:wrap;margin:16px 0 18px}
+.liverow .sticks{display:flex;gap:clamp(20px,4vw,56px);flex-wrap:wrap;justify-content:center}
+.trigs{width:220px}.trigs .small{font-size:12px}
+.senserow{display:flex;gap:14px;align-items:flex-start;margin-top:12px;font-size:13px}.senserow .src{color:var(--mute);font-size:12px;padding-top:2px;white-space:nowrap}
+.senserow .kv{flex:1}.senserow .kv:empty{display:none}
+.tools2 h2{font-size:16px;margin:0 0 10px;font-weight:600}
+.tools2 .panel{min-height:240px}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.chip{position:relative;display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--panel2);border:1px solid #1c1c27;border-radius:10px;padding:6px 10px;font-size:13px;color:#9a9aab;white-space:nowrap}
+.chip b{color:#c4c4d2;font-weight:600}.chip.on{background:#3a2a78;border-color:var(--acc);color:#fff}.chip.on b{color:#fff}
+.chip.seen::after{content:"";position:absolute;top:4px;right:4px;width:5px;height:5px;border-radius:50%;background:var(--ok)}
+.stat span{font-size:11px;letter-spacing:.05em;color:var(--mute)}
+h3{font-size:14px;font-weight:600;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+h3 .src{margin-left:auto;font-weight:500;color:var(--mute);font-size:12px}
+.stick{display:flex;align-items:center;gap:12px}
+.plot{position:relative;width:104px;height:104px;flex:none}.plot canvas{position:absolute;inset:0;width:100%;height:100%}
+.ax{display:grid;grid-template-columns:auto auto auto;gap:2px 10px;align-items:baseline;font-weight:600;font-size:14px}
+.ax .h{grid-column:1/-1;font-size:12px;letter-spacing:.06em;color:var(--acc2)}
+.ax .k{color:var(--mute)}.ax .r{color:#6e6e80;font-weight:500;font-size:12px;text-align:right}.ax .v{text-align:right;min-width:5.5ch}
+.circ{font-size:12px;color:var(--mute);grid-column:1/-1;margin-top:4px;font-weight:500}
+.tr{display:grid;grid-template-columns:30px minmax(0,1fr) 40px;gap:10px;align-items:center;margin:5px 0;font-size:13px}
+.bar{height:10px;border-radius:5px;background:var(--panel2);border:1px solid #1c1c27;position:relative;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--acc);width:0}
+.bar u{position:absolute;top:0;bottom:0;width:2px;background:var(--acc2);left:0}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;font-size:13px}.kv span{color:var(--mute)}
+.small{font-size:12.5px;color:var(--mute)}.okc{color:var(--ok)}.warnc{color:var(--warn)}.badc{color:var(--bad)}
+.tabbar{display:flex;gap:2px;margin-bottom:8px;flex-wrap:wrap}
+.tabbar button{height:30px;padding:0 9px;border-radius:8px;border:1px solid transparent;background:none;color:var(--mute);font-weight:600;font-size:12.5px}
+.tabbar button.on{background:var(--panel2);border-color:var(--line);color:var(--ink)}
+.panel{flex:1;min-height:0;overflow:auto}
+label.row{display:flex;justify-content:space-between;font-size:13px;margin:6px 0 0}
+input[type=range]{width:100%;accent-color:var(--acc);height:24px;margin:0}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.btns button,.pills button{height:32px;padding:0 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);font-size:12.5px;font-weight:600;color:#c9c9d6}
+.btns button.pri{background:#2a2440;border-color:#4a3d7a;color:var(--ink)}
+.pills{display:flex;gap:4px;flex-wrap:wrap;align-items:center}.pills span{font-size:12.5px;color:var(--mute);min-width:62px}
+.pills button.on{color:var(--ink);border-color:#5a4c8a;background:#2a2440}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+ul.list{list-style:none;margin:0;padding:0;font-size:13px}
+ul.list li{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid #191922}ul.list li span{color:var(--mute)}
+#combo li{justify-content:flex-start;align-items:center}
+#combo .fr{width:3.2em;color:var(--mute);text-align:right}
+#combo .ar,.strip .ar{width:1.4em;text-align:center;font-size:17px;color:var(--acc2)}
+#combo i,.strip i{font-style:normal;background:#2a2440;border:1px solid #4a3d7a;border-radius:6px;padding:0 6px;font-size:12px;font-weight:600}
+.cv{position:relative;height:150px}.cv canvas{position:absolute;inset:0;width:100%;height:100%}
+.cv.short{height:70px}
+.big{font-size:34px;font-weight:700;line-height:1.1;margin-top:8px}
+.mv3{height:150px;perspective:600px;display:grid;place-items:center}
+.mvbox{width:200px;transform-style:preserve-3d;transition:transform .03s linear}
+.mvbox svg{width:100%;display:block;filter:drop-shadow(0 10px 20px #0008)}
+.grade{font-size:44px;font-weight:700;line-height:1}
+#rpImg img{width:100%;border-radius:10px;margin-top:8px;border:1px solid var(--line)}
+pre{background:var(--panel2);border:1px solid #1c1c27;border-radius:10px;padding:10px;font:12px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all;margin:8px 0 0}
+input[type=color]{width:44px;height:32px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:2px}
+.sw{width:26px;height:26px;border-radius:50%;border:2px solid #0000;padding:0}
+#cmpWrap{display:none;grid-template-columns:1fr 1fr;gap:10px}
+.cmpc{display:flex;flex-direction:column;min-height:0;background:#0b0b11;border:1px solid var(--line);border-radius:16px;padding:10px}
+.cmpc h4{margin:0;font-size:15px;font-weight:600}.cmpc .small{min-height:1.4em}
+.cmpc .host{flex:1;min-height:0}.cmpc .host svg{width:100%;height:100%;display:block}
+body.cmp #cmpWrap{display:grid}body.cmp #svgHost,body.cmp #wake{display:none}body.cmp .stage{height:clamp(300px,52vh,620px);width:100%}
+.strip{display:none;gap:8px;align-items:center;justify-content:center;flex-wrap:nowrap;overflow:hidden;min-height:34px;font-size:13px}
+.strip span{display:inline-flex;gap:4px;align-items:center;padding:3px 8px;border-radius:9px;background:#0d0d14cc;border:1px solid #2a2a38}
+.strip span:first-child{border-color:var(--acc)}
+#ovBar{display:none;position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9;gap:6px;background:#0d0d14ee;border:1px solid var(--line);border-radius:14px;padding:6px;opacity:0;transition:opacity .3s}
+body.ovl #ovBar{display:flex}body.ovl.ovshow #ovBar{opacity:1}
+body.ovl .top,body.ovl .lower,body.ovl .tools2,body.ovl .overlay{display:none!important}
+body.ovl .app{max-width:none}body.ovl .stage{height:calc(100dvh - 120px);width:100%}body.ovl .shellc{border:0;background:none}
+body.ovl .strip{display:flex}
+html.ovl-clear,html.ovl-clear body{background:transparent}html.ovl-green,html.ovl-green body{background:#00b140}
+#v3Host{position:absolute;inset:0;display:none;cursor:grab;touch-action:none}#v3Host:active{cursor:grabbing}#v3Host canvas{display:block;width:100%;height:100%}
+body.v3 #v3Host{display:block}body.v3 #svgHost{visibility:hidden}
+.v3bar{position:absolute;top:6px;right:6px;display:none;z-index:3}body.v3 .v3bar{display:flex}
+#v3Note{position:absolute;left:8px;bottom:6px;z-index:3;display:none}body.v3 #v3Note{display:block}
+[hidden]{display:none!important}
+@media(max-width:760px){.lower{grid-template-columns:minmax(0,1fr)}.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.stage{height:min(66vw,420px)}}
+@media(max-width:560px){h1{font-size:16px}#cmpWrap{grid-template-columns:1fr}.trigs{width:100%}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app"><div class="shellc">
+  <header class="card top">
+    <div class="row1"><span class="dot" id="dot"></span><h1 id="name">No controller</h1><span class="meta" id="meta"></span><div class="slots" id="slots"></div></div>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Input source"><button id="mGp" class="on">Gamepad</button><button id="mHid">WebHID</button></div>
+      <button class="ib" id="bRumble" title="Quick rumble" aria-label="Quick rumble"><svg viewBox="0 0 24 24"><rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4 9v6M2 11v2M20 9v6M22 11v2"/></svg></button>
+      <button class="ib" id="bMute" title="Press sounds" aria-label="Toggle press sounds"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="muteX" d="M16 9l5 6M21 9l-5 6"/><path id="waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" style="display:none"/></svg></button>
+      <button class="ib" id="bFull" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+      <button class="ib" id="bLayout" title="Controller drawing" aria-label="Switch controller drawing"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="10" rx="5"/><path d="M7 10v4M5 12h4"/></svg><span id="layoutName">DualSense</span></button>
+      <button class="ib" id="bMap" title="Map buttons and sticks"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Map</span></button>
+      <button class="ib" id="bCmp" title="Compare two controllers"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="8" height="12" rx="3"/><rect x="14" y="6" width="8" height="12" rx="3"/></svg><span>Compare</span></button>
+      <button class="ib" id="b3d" title="3D model you can spin"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span>3D</span></button>
+      <button class="ib" id="bOvl" title="Stream overlay"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Overlay</span></button>
+      <button class="ib" id="bDemo" title="Demo input" aria-label="Demo input"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+    </div>
+  </header>
+
+  <section class="stage">
+        <div id="svgHost"></div>
+        <div id="v3Host"></div><div class="v3bar pills"><button id="v3Spin">Auto-spin</button><button id="v3Mot">Follow motion</button><button id="v3Reset">Reset view</button></div><div class="small" id="v3Note">Drag to spin it any direction · scroll or pinch to zoom</div>
+        <div id="cmpWrap">
+          <div class="cmpc"><h4 id="cmpN0">P1</h4><div class="host" id="cmpH0"></div><div class="small" id="cmpV0"></div></div>
+          <div class="cmpc"><h4 id="cmpN1">P2</h4><div class="host" id="cmpH1"></div><div class="small" id="cmpV1"></div></div>
+        </div>
+        <div class="overlay top" id="wake" hidden><b>Switch 2 Pro Controller found, but it's silent</b>Over USB it sends nothing until it gets a wake-up command.<br><button class="act" id="bWake">Wake controller</button><button class="act ghost" id="bWakeHid">Then read via WebHID</button><div class="small" id="wakeOut"></div></div>
+        <div class="overlay top" id="dsTip" hidden><b>Want to see your finger on the touchpad?</b><span id="dsTipMsg">Touchpad, motion and battery need a direct WebHID connection. You only have to allow it once.</span><br><button class="act" id="bDsHid">Connect DualSense</button><button class="act ghost" id="bDsTipX">Not now</button></div>
+        <div class="overlay top" id="wiz" hidden><b id="wizTitle"></b><div id="wizMsg"></div><div class="small" id="wizSub"></div><button class="act ghost" id="wizBack">Back</button><button class="act ghost" id="wizSkip">Skip</button><button class="act ghost" id="wizCancel">Cancel</button></div>
+        <div class="overlay" id="empty"><b>Connect a controller and press any button</b>Browsers only reveal a controller after its first press.<br><button class="act" id="bDemo2">Try demo input</button><button class="act ghost" id="bHidE">Connect with WebHID</button></div>
+      
+  </section>
+  <div class="strip" id="ovStrip"></div>
+
+  <div class="lower">
+    <div class="stats">
+        <div class="stat"><b id="sBtn">0</b><span>BUTTONS</span></div>
+        <div class="stat"><b id="sAx">0</b><span>AXES</span></div>
+        <div class="stat"><b id="sUps">0</b><span>UPDATES/SEC</span></div>
+        <div class="stat"><b id="sTest">0/0</b><span>TESTED</span></div>
+      </div>
+    <details class="card live" open>
+      <summary><svg class="chev" viewBox="0 0 16 16"><path d="M3 6l5 5 5-5"/></svg>Live input<button class="ib round" id="bReset" title="Reset all tests" aria-label="Reset all tests"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg></button></summary>
+      <div class="liverow">
+        <div class="sticks">
+          <div class="stick"><div class="plot"><canvas id="pl0"></canvas></div>
+            <div class="ax"><span class="h">LEFT</span><span class="k">X</span><span class="v" id="v0">+0.00</span><span class="r" id="r0">128</span><span class="k">Y</span><span class="v" id="v1">+0.00</span><span class="r" id="r1">128</span><span class="circ" id="circ0">0/72 sampled</span></div></div>
+          <div class="stick"><div class="plot"><canvas id="pl1"></canvas></div>
+            <div class="ax"><span class="h">RIGHT</span><span class="k">X</span><span class="v" id="v2">+0.00</span><span class="r" id="r2">128</span><span class="k">Y</span><span class="v" id="v3">+0.00</span><span class="r" id="r3">128</span><span class="circ" id="circ1">0/72 sampled</span></div></div>
+        </div>
+        <div class="trigs"><div class="tr"><b id="tl6">L2</b><div class="bar"><i id="tb6"></i><u id="tm6"></u></div><span id="tv6">0.00</span></div>
+        <div class="tr"><b id="tl7">R2</b><div class="bar"><i id="tb7"></i><u id="tm7"></u></div><span id="tv7">0.00</span></div>
+        <div class="small" id="trigOut">Pull both triggers fully; the light marker shows the furthest point.</div>
+        <div class="small" id="extraAx"></div></div>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="senserow"><span class="src" id="srcName">Gamepad API</span><div class="kv" id="sense"></div>
+        <div class="small" id="senseHint">The browser's Gamepad API doesn't report finger position, motion or battery. <button class="act ghost" id="bHid2" style="height:30px;margin-top:4px">Connect with WebHID</button></div></div>
+    </details>
+  </div>
+
+  <section class="card tools2" id="toolsSec">
+    <h2>Tests &amp; tools</h2>
+    <div class="tabbar" role="tablist">
+          <button class="on" data-t="drift">Drift</button><button data-t="snap">Snapback</button><button data-t="trace">Trace</button><button data-t="time">Timing</button><button data-t="rumble">Rumble &amp; sound</button><button data-t="lights" id="tabLights">Lights</button><button data-t="motion">Motion</button><button data-t="games">Games</button><button data-t="inputs">Inputs</button><button data-t="report">Report</button><button data-t="raw">Raw HID</button>
+        </div>
+        <div class="panel" id="p-drift">
+          <label class="row" for="dz"><span>Deadzone</span><b id="dzV">0.08</b></label><input type="range" id="dz" min="0" max="0.3" step="0.01" value="0.08">
+          <div class="btns"><button class="pri" id="bDrift">Measure drift (3 s)</button></div>
+          <div class="small" id="driftOut" style="margin-top:6px">Take your thumbs off both sticks, then measure. Roll each stick around its edge to score circularity.</div>
+        </div>
+        <div class="panel" id="p-snap" hidden>
+          <div class="small">Push a stick to the edge, then let it go so it snaps back. Worn sticks overshoot past center, which causes ghost inputs.</div>
+          <div class="kv" id="snapKv" style="margin-top:8px"></div>
+          <ul class="list" id="snapList" style="margin-top:6px"></ul>
+        </div>
+        <div class="panel" id="p-trace" hidden>
+          <div class="pills" id="trShapes"><button class="on" data-sh="circle">Circle</button><button data-sh="square">Square</button><button data-sh="eight">Figure 8</button><span style="min-width:0;margin-left:6px"></span><button class="on" data-ts="0">Left stick</button><button data-ts="1">Right stick</button><button id="trReset">Reset</button></div>
+          <div class="cv" style="margin-top:8px"><canvas id="trCv"></canvas></div>
+          <div class="small" id="trOut">Trace the grey shape with the stick, all the way around.</div>
+        </div>
+        <div class="panel" id="p-time" hidden>
+          <div class="kv" id="tmKv"></div>
+          <div class="cv short" style="margin-top:8px"><canvas id="tmCv"></canvas></div>
+          <div class="small" id="tmNote" style="margin-top:4px"></div>
+        </div>
+        <div class="panel" id="p-rumble" hidden>
+          <div class="small" id="rumbleSub">Strong is the low-frequency motor, weak the high one.</div>
+          <label class="row" for="rs"><span>Strong motor</span><b id="rsV">1.00</b></label><input type="range" id="rs" min="0" max="1" step="0.05" value="1">
+          <label class="row" for="rw"><span>Weak motor</span><b id="rwV">0.50</b></label><input type="range" id="rw" min="0" max="1" step="0.05" value="0.5">
+          <label class="row" for="rd"><span>Duration</span><b id="rdV">600 ms</b></label><input type="range" id="rd" min="100" max="3000" step="100" value="600">
+          <div class="btns"><button class="pri" id="bPlay">Play</button><button id="bTrig">Trigger rumble</button><button id="bStop">Stop</button></div>
+          <div class="small" id="rumbleOut" style="margin-top:6px"></div>
+          <div class="pills" id="sndPack" style="margin-top:12px"><span>Sounds</span><button data-pk="off" class="on">Off</button><button data-pk="retro">Retro</button><button data-pk="arcade">Drum kit</button><button data-pk="clicks">Clicks</button></div>
+          <label class="row" for="sndVol"><span>Sound volume</span><b id="sndVolV">0.60</b></label><input type="range" id="sndVol" min="0.05" max="1" step="0.05" value="0.6">
+          <div class="small">Every button gets its own sound. The speaker button in the toolbar turns sounds on and off.</div>
+        </div>
+        <div class="panel" id="p-lights" hidden>
+          <div class="small" id="ltNote">Lightbar, player lights and adaptive triggers need a DualSense connected with WebHID.</div>
+          <div class="pills" id="ltBar" style="margin-top:8px"><span>Lightbar</span><input type="color" id="ltColor" value="#7b4dff" aria-label="Lightbar colour"><span id="ltSw" style="display:flex;gap:4px;min-width:0"></span></div>
+          <div class="pills" id="ltPl" style="margin-top:6px"><span>Player</span><button data-pl="0">Off</button><button data-pl="1" class="on">1</button><button data-pl="2">2</button><button data-pl="3">3</button><button data-pl="4">4</button><button data-pl="5" id="ltAll">All</button></div>
+          <div class="pills" id="ltMu" style="margin-top:6px"><span>Mute light</span><button data-mu="0" class="on">Off</button><button data-mu="1">On</button><button data-mu="2">Pulse</button></div>
+          <div id="ltTrig"></div>
+        </div>
+        <div class="panel" id="p-motion" hidden>
+          <div class="mv3"><div class="mvbox" id="mvBox"></div></div>
+          <div class="kv" id="moKv"></div>
+          <div class="btns"><button class="pri" id="moZero">Recenter</button></div>
+          <div class="small" id="moNote" style="margin-top:4px">Tilt and turn the controller. Motion needs a DualSense or DualShock 4 connected with WebHID.</div>
+        </div>
+        <div class="panel" id="p-games" hidden>
+          <div class="btns" style="margin-top:0"><button class="pri" id="gReact">Reaction test</button><button class="pri" id="gMash">10-second mash</button><button id="gStop">Stop</button></div>
+          <div class="big" id="gBig">Pick a game</div>
+          <div class="small" id="gSub">Reaction: wait for a button to light up, then hit it fast. 5 rounds. Mash: press any buttons as many times as you can.</div>
+          <div class="small" id="gBest" style="margin-top:8px"></div>
+        </div>
+        <div class="panel" id="p-inputs" hidden>
+          <div class="small" style="margin-bottom:6px">Newest first. The number is how many frames (1/60 s) each input was held, like a fighting-game training mode.</div>
+          <ul class="list" id="combo"></ul>
+        </div>
+        <div class="panel" id="p-report" hidden>
+          <div style="display:flex;align-items:center;gap:14px"><div class="grade" id="rpGrade">–</div><div class="small" id="rpSum">Run the tests, then come back here for a summary.</div></div>
+          <ul class="list" id="rpList" style="margin-top:8px"></ul>
+          <div class="btns"><button class="pri" id="rpMake">Create report image</button><button id="rpCopy" hidden>Copy image</button><a id="rpDl" class="btns" hidden></a></div>
+          <div id="rpImg"></div>
+        </div>
+        <div class="panel" id="p-raw" hidden>
+          <div class="btns" style="margin-top:0"><button class="pri" id="bHid">Connect WebHID</button><button id="bWake2">Wake Switch 2 Pro</button><button id="bHidClose">Disconnect</button><button id="bCopyMap">Copy mapping</button><button id="bClearMap">Clear saved mapping</button></div>
+          <div class="small" id="hidInfo" style="margin-top:6px">WebHID reads the controller directly: touchpad fingers, motion and battery on DualSense and DualShock 4, plus Switch 2 Pro input.</div>
+          <pre id="hidOut">Reports will appear here.</pre>
+        </div>
+      
+  </section>
+</div></div>
+<div id="ovBar"><button class="ib" data-bg="dark">Dark</button><button class="ib" data-bg="green">Green screen</button><button class="ib" data-bg="clear">Transparent</button><button class="ib on" id="ovExit">Exit overlay</button></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const clamp=v=>Math.max(-1,Math.min(1,v));
+const CODES=['B1','B2','B3','B4','L1','R1','L2','R2','S1','S2','L3','R3','DU','DD','DL','DR','A1','A2'];
+const ORDER=[0,1,2,3,4,5,6,7,10,11,8,9,16,17,12,13,14,15];
+const DIR=['Up','Down','Left','Right'];
+const LAYOUTS={
+  ps:{names:['Cross','Circle','Square','Triangle','L1','R1','L2','R2','Create','Options','L3','R3',...DIR,'PS','Touchpad'],trig:['L2','R2']},
+  xbox:{names:['A','B','X','Y','LB','RB','LT','RT','View','Menu','LS','RS',...DIR,'Guide','Share'],trig:['LT','RT']},
+  nin:{names:['B','A','Y','X','L','R','ZL','ZR','Minus','Plus','LS','RS',...DIR,'Home','Capture'],trig:['ZL','ZR']},
+  gc:{names:['B','A','Y','X','ZL','Z','L','R','Select','Start','Stick','C-stick',...DIR,'Home','Capture'],trig:['L','R']}
+};
+const GFX={ds:{label:'DualSense',lay:'ps'},xbox:{label:'Xbox',lay:'xbox'},pro:{label:'Switch Pro',lay:'nin'},jc:{label:'Joy-Con 2',lay:'nin'},gc:{label:'GameCube',lay:'gc'}};
+const VENDORS={'054c':['Sony','ds'],'045e':['Microsoft','xbox'],'057e':['Nintendo','pro'],'046d':['Logitech','xbox'],'2dc8':['8BitDo','pro'],'0e6f':['PDP','xbox'],'0f0d':['Hori','ds'],'24c6':['PowerA','xbox']};
+const PRODUCTS={'054c:0ce6':'DualSense','054c:0df2':'DualSense Edge','054c:09cc':'DualShock 4','054c:05c4':'DualShock 4','057e:2069':'Switch 2 Pro Controller','057e:2009':'Switch Pro Controller','057e:2066':'Joy-Con 2 (R)','057e:2067':'Joy-Con 2 (L)','057e:2073':'GameCube Controller','045e:0b12':'Xbox Series X|S Controller','045e:0b13':'Xbox Wireless Controller','045e:0b20':'Xbox Wireless Controller','045e:02ea':'Xbox One Controller','045e:02fd':'Xbox One S Controller'};
+const SW2_CMDS=[
+  [0x03,0x91,0x00,0x0D,0x00,0x08,0x00,0x00,0x01,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF],
+  [0x0C,0x91,0x00,0x02,0x00,0x04,0x00,0x00,0x27,0x00,0x00,0x00],
+  [0x0C,0x91,0x00,0x04,0x00,0x04,0x00,0x00,0x27,0x00,0x00,0x00],
+  [0x03,0x91,0x00,0x0A,0x00,0x04,0x00,0x00,0x09,0x00,0x00,0x00],
+  [0x09,0x91,0x00,0x07,0x00,0x08,0x00,0x00,0x01,0x00,0x00,0x00,0x00,0x00,0x00,0x00]
+];
+// Built-in mappings, recorded with the Map wizard on a real controller.
+const BUILTIN={'057e:2069:gp':{"src":"gp","n":21,"extra":["C","GL","GR"],"buttons":{"0":{"btn":0},"1":{"btn":1},"2":{"btn":2},"3":{"btn":3},"4":{"btn":12},"5":{"btn":4},"6":{"btn":13},"7":{"btn":5},"8":{"btn":14},"9":{"btn":6},"10":{"btn":15},"11":{"btn":7},"12":{"btn":11},"13":{"btn":8},"14":{"btn":10},"15":{"btn":9},"16":{"btn":16},"17":{"btn":17},"18":{"btn":20},"19":{"btn":19},"20":{"btn":18}},"sticks":[{"x":{"a":0,"c":0.026129484176635742,"s":1,"r":0.7790231525897979},"y":{"a":1,"c":0.04566550254821777,"s":-1,"r":0.7043223023414612}},{"x":{"a":3,"c":0.15311360359191895,"s":1,"r":0.6741635739803314},"y":{"a":5,"c":-0.01636141538619995,"s":-1,"r":0.7502564221620559}}],"builtin":true}};
+
+let gfx='ds',layout='ps',sel=0,demo=false,muted=true,dz=0.08,ac=null,lastId=null,slotKey='',extraCodes=[],curPad=null;
+const S={prev:[],seen:new Set(),down:{},lastTs:null,upd:0,lastSec:performance.now(),tmax:{6:0,7:0},circ:[new Float32Array(72),new Float32Array(72)],circErr:[null,null],trail:[[],[]],ttrail:[],drift:null,driftRes:null,nButtons:0};
+const H={dev:null,pad:null,last:0,kind:null,seq:0,center:null,rawT:0,usb:null,bt:false};
+const hex4=n=>n.toString(16).padStart(4,'0');
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+
+// ---------- controller drawings ----------
+function sym(y0,segs){
+  let d=`M400 ${y0}`;const P=[[400,y0]],m=v=>800-v;
+  for(const s of segs){d+=s.length===2?`L${s[0]} ${s[1]}`:`C${s.join(' ')}`;P.push(s.slice(-2))}
+  const e=P[P.length-1];d+=`L${m(e[0])} ${e[1]}`;
+  for(let i=segs.length-1;i>=0;i--){const s=segs[i],p=P[i];d+=s.length===2?`L${m(p[0])} ${p[1]}`:`C${m(s[2])} ${s[3]} ${m(s[0])} ${s[1]} ${m(p[0])} ${p[1]}`}
+  return d+'Z';
+}
+const ARM='M133 112Q133 106 139 106L161 106Q167 106 167 112L167 138L150 152L133 138Z';
+const PSH='M112 58C132 42 170 34 236 32L262 32Q270 32 270 40Q270 46 262 46L236 46C176 47 142 54 122 68Q110 74 106 66Q104 62 112 58Z';
+const JCL='M332 6L250 6C190 6 150 46 150 116L150 410C150 470 190 512 250 512L332 512Q340 512 340 504L340 14Q340 6 332 6Z';
+const JSH='M158 76C160 40 190 16 246 14L300 14Q308 14 308 22Q308 28 300 28L248 28C204 30 178 48 174 78Q172 88 164 86Q156 84 158 76Z';
+const MIR=' transform="matrix(-1 0 0 1 800 0)"';
+const DSSEG=[[244,16],[200,16,150,18,112,28],[85,36,72,58,62,88],[40,160,14,280,8,380],[4,440,14,500,46,522],[70,536,110,532,130,512],[150,492,165,440,185,396],[200,366,215,346,240,343],[255,342,265,342,285,342]];
+function buildSvg(k){
+  const D=[];
+  const T=(g,i,x,y,w,h,rx,bot,hh)=>{const id=`cl${k}${g}${i}`;D.push(`<clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"/></clipPath>`);return `<rect class="shell" data-t="${i}" x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"/><rect data-fill="${i}" data-bot="${bot}" data-h="${hh}" class="fill" clip-path="url(#${id})" x="${x}" y="${bot}" width="${w}" height="0"/>`};
+  const DP=(cx,cy,sc=1)=>`<g transform="translate(${cx} ${cy}) scale(${sc}) translate(-150 -158)">`+['','rotate(180 150 158)','rotate(-90 150 158)','rotate(90 150 158)'].map((r,j)=>`<path class="shell btn" data-b="${12+j}" d="${ARM}"${r?` transform="${r}"`:''}/>`).join('')+'</g>';
+  const ST=(i,cx,cy,zr,rr,cr,mv,oct)=>(oct?`<polygon class="zone" points="${Array.from({length:8},(_,j)=>{const a=j*Math.PI/4+Math.PI/8;return(cx+zr*Math.cos(a)).toFixed(1)+','+(cy+zr*Math.sin(a)).toFixed(1)}).join(' ')}"/>`:`<circle class="zone" cx="${cx}" cy="${cy}" r="${zr}"/>`)+`<circle class="shell btn" data-b="${10+i}" cx="${cx}" cy="${cy}" r="${rr}"/><g class="capg" data-cap="${i}" data-mv="${mv}"><circle class="cap" cx="${cx}" cy="${cy}" r="${cr}"/><circle class="dec" cx="${cx}" cy="${cy}" r="${(cr*.72).toFixed(1)}"/></g>`;
+  const FB=(b,cx,cy,r,t,fs)=>`<circle class="shell btn" data-b="${b}" cx="${cx}" cy="${cy}" r="${r}"/><text class="glyph" data-g="${b}" x="${cx}" y="${cy}"${fs?` style="font-size:${fs}px"`:''}>${t}</text>`;
+  const FACE=(cx,cy,o,r,L,fs)=>FB(3,cx,cy-o,r,L[3],fs)+FB(0,cx,cy+o,r,L[0],fs)+FB(2,cx-o,cy,r,L[2],fs)+FB(1,cx+o,cy,r,L[1],fs);
+  const SQ=(b,cx,cy,s)=>`<rect class="shell btn" data-b="${b}" x="${cx-s/2}" y="${cy-s/2}" width="${s}" height="${s}" rx="${s/4}"/>`;
+  const CB=(b,cx,cy)=>SQ(b,cx,cy,26)+`<path class="dec" d="M${cx+4} ${cy-5.5}a6.5 6.5 0 1 0 0 11" stroke-width="2.2" stroke-linecap="round"/>`;
+  const CIR=(b,cx,cy,r)=>`<circle class="shell btn" data-b="${b}" cx="${cx}" cy="${cy}" r="${r}"/>`;
+  const MINUS=(b,cx,cy)=>CIR(b,cx,cy,12)+`<path class="dec" d="M${cx-7} ${cy}h14"/>`;
+  const PLUS=(b,cx,cy)=>CIR(b,cx,cy,12)+`<path class="dec" d="M${cx-7} ${cy}h14M${cx} ${cy-7}v14"/>`;
+  const HOME=(b,cx,cy)=>CIR(b,cx,cy,13)+`<path class="dec" d="M${cx-6} ${cy+2}l6-6 6 6v5h-12z"/>`;
+  const CAPB=(b,cx,cy)=>SQ(b,cx,cy,22)+`<circle class="dec" cx="${cx}" cy="${cy}" r="5"/>`;
+  const SPK=[[-20,0],[-10,0],[0,0],[10,0],[20,0],[-15,10],[-5,10],[5,10],[15,10]].map(([x,y])=>`<circle cx="${400+x}" cy="${212+y}" r="3.4"/>`).join('');
+  const ARC=(cx,cy,r)=>{const a=Math.PI*.62,b=Math.PI*.38;return `<path class="zone" d="M${(cx+r*Math.cos(a)).toFixed(1)} ${(cy+r*Math.sin(a)).toFixed(1)}A${r} ${r} 0 1 1 ${(cx+r*Math.cos(b)).toFixed(1)} ${(cy+r*Math.sin(b)).toFixed(1)}"/>`};
+  const DSST=(i,cx,cy)=>ARC(cx,cy,80)+ST(i,cx,cy,0,46,31,14).replace(/<circle class="zone"[^>]*\/>/,'');
+  const ds=`<g data-gfx="ds">${T('ds',6,104,-24,104,50,22,8,30)}${T('ds',7,592,-24,104,50,22,8,30)}
+    <rect class="shell btn" data-b="4" x="104" y="2" width="104" height="26" rx="13"/><rect class="shell btn" data-b="5" x="592" y="2" width="104" height="26" rx="13"/>
+    <path class="body" d="${sym(14,DSSEG)}"/>
+    <path class="dec" d="M250 186C228 202 208 230 192 264C168 318 140 420 104 522"/><path class="dec" d="M250 186C228 202 208 230 192 264C168 318 140 420 104 522"${MIR}/>
+    <path class="dec" d="M242 14L558 14L545 164C541 190 525 200 500 200L300 200C275 200 259 190 255 164Z"/>
+    <path class="shell btn" data-b="17" d="M251 20L549 20L537 160C533 182 520 190 498 190L302 190C280 190 267 182 263 160Z"/><g class="touch"></g>
+    <rect class="shell btn" data-b="8" x="211" y="50" width="13" height="32" rx="6.5" transform="rotate(-14 217 66)"/><rect class="shell btn" data-b="9" x="576" y="50" width="13" height="32" rx="6.5" transform="rotate(14 583 66)"/>
+    ${DP(154,155,1.25)}${FACE(648,155,58,26,['✕','○','□','△'],23)}<g class="dec">${SPK}</g>
+    ${DSST(0,276,262)}${DSST(1,524,262)}${CIR(16,400,264,18)}<rect class="shell btn" data-b="18" x="380" y="304" width="40" height="11" rx="5.5"/></g>`;
+  const pro=`<g data-gfx="pro">${T('pro',6,122,-12,124,60,24,40,52)}${T('pro',7,554,-12,124,60,24,40,52)}
+    <path class="body" d="${sym(40,[[230,40],[180,40,140,44,112,60],[80,78,64,110,52,160],[34,240,14,340,8,420],[4,470,18,520,64,530],[100,538,122,515,140,478],[162,432,182,398,222,384],[250,374,280,372,320,372]])}"/>
+    <path class="shell btn" data-b="4" d="${PSH}"/><path class="shell btn" data-b="5" d="${PSH}"${MIR}/>
+    ${MINUS(8,318,92)}${PLUS(9,482,92)}${CAPB(17,353,139)}${HOME(16,448,139)}${CB(18,401,333)}
+    ${ST(0,215,172,62,44,32,13)}${DP(300,298)}${FACE(585,170,46,22,['B','A','Y','X'])}${ST(1,500,298,62,44,32,13)}
+    <rect class="shell btn" data-b="19" x="70" y="410" width="20" height="58" rx="10" transform="rotate(14 80 439)" stroke-dasharray="5 4"/><text class="glyph" x="112" y="446" style="font-size:13px">GL</text>
+    <rect class="shell btn" data-b="20" x="710" y="410" width="20" height="58" rx="10" transform="rotate(-14 720 439)" stroke-dasharray="5 4"/><text class="glyph" x="688" y="446" style="font-size:13px">GR</text></g>`;
+  const xbox=`<g data-gfx="xbox">${T('xbox',6,124,-14,124,62,24,42,54)}${T('xbox',7,552,-14,124,62,24,42,54)}
+    <path class="body" d="${sym(44,[[245,44],[205,44,165,40,128,54],[90,68,70,104,56,155],[38,230,16,330,10,415],[6,470,24,522,72,530],[110,536,132,508,152,468],[176,424,200,394,248,380],[290,368,340,366,400,366]])}"/>
+    <path class="shell btn" data-b="4" d="${PSH}" transform="translate(4 -2)"/><path class="shell btn" data-b="5" d="${PSH}" transform="matrix(-1 0 0 1 796 -2)"/>
+    ${CIR(16,400,98,24)}<path class="dec" d="M389 87l22 22M411 87l-22 22" opacity=".55"/>
+    ${CIR(8,342,152,12)}<path class="dec" d="M336 148h7v6h-7zM341 152h7v6h-7z"/>${CIR(9,458,152,12)}<path class="dec" d="M452 148h12M452 152h12M452 156h12"/>
+    <rect class="shell btn" data-b="17" x="388" y="182" width="24" height="12" rx="6"/>
+    ${ST(0,215,176,62,44,32,13)}${DP(300,298)}${FACE(585,176,46,22,['A','B','X','Y'])}${ST(1,500,298,62,44,32,13)}</g>`;
+  const jc=`<g data-gfx="jc">${T('jc',6,172,-20,128,44,16,6,26)}${T('jc',7,500,-20,128,44,16,6,26)}
+    <path class="body" d="${JCL}"/><path class="body" d="${JCL}"${MIR}/>
+    <path class="shell btn" data-b="4" d="${JSH}"/><path class="shell btn" data-b="5" d="${JSH}"${MIR}/>
+    ${MINUS(8,304,48)}${PLUS(9,496,48)}${ST(0,245,140,58,40,29,10)}
+    ${CIR(12,245,252,18)}${CIR(13,245,332,18)}${CIR(14,205,292,18)}${CIR(15,285,292,18)}
+    <path class="dec" d="M240 255l5-7 5 7zM240 329l5 7 5-7zM208 287l-7 5 7 5zM282 287l7 5-7 5z" fill="#121218"/>
+    ${CAPB(17,284,404)}${FACE(555,140,40,18,['B','A','Y','X'],17)}${ST(1,555,292,58,40,29,10)}${HOME(16,516,404)}${CB(18,560,448)}</g>`;
+  const gc=`<g data-gfx="gc">${T('gc',6,118,-14,150,64,28,52,60)}${T('gc',7,532,-14,150,64,28,52,60)}
+    <path class="body" d="${sym(68,[[270,66],[215,62,150,58,112,92],[74,126,56,190,58,256],[60,330,86,410,118,462],[140,500,182,512,208,488],[230,466,236,428,252,398],[272,362,306,348,344,346],[400,346]])}"/>
+    <rect class="shell btn" data-b="4" x="150" y="58" width="90" height="16" rx="8" transform="rotate(-8 195 66)"/><rect class="shell btn" data-b="5" x="560" y="58" width="90" height="16" rx="8" transform="rotate(8 605 66)"/>
+    ${ST(0,205,190,62,44,32,13,true)}${DP(262,312,.8)}${ST(1,530,306,46,32,22,9,true)}
+    ${FB(1,602,188,34,'A',24)}${FB(0,534,238,18,'B',16)}${FB(3,670,160,22,'X',18)}${FB(2,592,120,20,'Y',17)}
+    ${CIR(9,400,196,12)}${HOME(16,440,140)}${CAPB(17,360,140)}${CB(18,401,250)}</g>`;
+  return `<svg viewBox="-14 -26 828 586" role="img" aria-label="Controller diagram showing live input"><defs>${D.join('')}</defs>${ds}${pro}${xbox}${jc}${gc}</svg>`;
+}
+$('svgHost').innerHTML=buildSvg('m');const mainSvg=$('svgHost').firstElementChild;
+$('cmpH0').innerHTML=buildSvg('a');$('cmpH1').innerHTML=buildSvg('b');
+
+function cacheFor(svg,g){
+  svg.querySelectorAll('[data-gfx]').forEach(e=>e.style.display=e.dataset.gfx===g?'':'none');
+  const root=svg.querySelector(`[data-gfx="${g}"]`),c={g,b:{},caps:[[],[]],fills:{6:[],7:[]},t:{6:[],7:[]},gl:{},touch:root.querySelector('.touch')};
+  root.querySelectorAll('[data-b]').forEach(e=>(c.b[e.dataset.b]=c.b[e.dataset.b]||[]).push(e));
+  root.querySelectorAll('[data-cap]').forEach(e=>c.caps[e.dataset.cap].push(e));
+  root.querySelectorAll('[data-fill]').forEach(e=>c.fills[e.dataset.fill].push(e));
+  root.querySelectorAll('[data-t]').forEach(e=>c.t[e.dataset.t].push(e));
+  root.querySelectorAll('[data-g]').forEach(e=>(c.gl[e.dataset.g]=c.gl[e.dataset.g]||[]).push(e));
+  return c;
+}
+const flip=(e,on)=>{if(e._on!==on){e._on=on;e.classList.toggle('on',on)}};
+const bVal=(b)=>b==null?0:typeof b==='object'?b.value:b;
+const bOn=(b)=>b==null?false:typeof b==='object'?b.pressed:b>.5;
+function paint(c,pad){
+  const bs=pad?pad.buttons:[],ax=pad?pad.axes:[];
+  for(const k in c.b){const i=+k;let on=bOn(bs[i]);if(i===10||i===11){const s=i-10;on=on||Math.hypot(ax[s*2]||0,ax[s*2+1]||0)>dz}c.b[k].forEach(e=>flip(e,on))}
+  for(const k in c.gl){const on=bOn(bs[+k]);c.gl[k].forEach(e=>flip(e,on))}
+  [0,1].forEach(s=>{const x=clamp(ax[s*2]||0),y=clamp(ax[s*2+1]||0),on=Math.hypot(x,y)>dz;
+    c.caps[s].forEach(e=>{const mv=+e.dataset.mv,tr=`translate(${(x*mv).toFixed(1)} ${(y*mv).toFixed(1)})`;if(e._tr!==tr){e._tr=tr;e.setAttribute('transform',tr)}flip(e,on)})});
+  [6,7].forEach(i=>{const v=bVal(bs[i]);c.fills[i].forEach(f=>{const h=(+f.dataset.h*v).toFixed(1);if(f._h!==h){f._h=h;f.setAttribute('y',+f.dataset.bot-h);f.setAttribute('height',h)}})});
+}
+let MC=cacheFor(mainSvg,'ds');const CC=[cacheFor($('cmpH0').firstElementChild,'ds'),cacheFor($('cmpH1').firstElementChild,'ds')];
+function clearTargets(){mainSvg.querySelectorAll('.target').forEach(e=>e.classList.remove('target'))}
+function targetBtn(i){(i===6||i===7?MC.t[i]:MC.b[i]||[]).forEach(e=>e.classList.add('target'))}
+
+function names(){return LAYOUTS[layout].names}
+function nameOf(i){return names()[i]||extraCodes[i-18]||'Button '+i}
+function setGraphic(g){
+  gfx=g;layout=GFX[g].lay;const L=LAYOUTS[layout];$('layoutName').textContent=GFX[g].label;$('tl6').textContent=L.trig[0];$('tl7').textContent=L.trig[1];
+  MC=cacheFor(mainSvg,g);buildChips(S.nButtons||18);rebuildTrigUI();if(typeof V3!=='undefined'&&V3.on)build3D();
+}
+function gfxFor(info,name){
+  const key=info.v+':'+info.p;
+  if(key==='057e:2066'||key==='057e:2067'||/joy-?con/i.test(name))return'jc';
+  if(key==='057e:2073'||/gamecube|gc controller/i.test(name))return'gc';
+  if(key==='057e:2069'||key==='057e:2009'||/pro controller/i.test(name))return'pro';
+  if(info.v==='045e'||/xbox|xinput/i.test(name))return'xbox';
+  if(info.v==='054c'||/dualsense|dualshock/i.test(name))return'ds';
+  return info.v&&VENDORS[info.v]?VENDORS[info.v][1]:null;
+}
+function buildChips(n){
+  S.nButtons=n;const order=ORDER.filter(i=>i<n);for(let i=18;i<n;i++)order.push(i);
+  $('chips').innerHTML=order.map(i=>`<div class="chip${S.seen.has(i)?' seen':''}" id="c${i}" title="${nameOf(i)}"><b>${CODES[i]||extraCodes[i-18]||'X'+i}</b><span>0.00</span></div>`).join('');
+  $('sBtn').textContent=n;updTested();
+}
+function updTested(){$('sTest').textContent=`${S.seen.size}/${S.nButtons}`}
+function parseId(id){
+  let v=null,p=null,m=id.match(/Vendor:\s*([0-9a-f]{4}).*Product:\s*([0-9a-f]{4})/i)||id.match(/^([0-9a-f]{1,4})-([0-9a-f]{1,4})-/i);
+  if(m){v=m[1].padStart(4,'0').toLowerCase();p=m[2].padStart(4,'0').toLowerCase()}
+  const name=PRODUCTS[v+':'+p]||id.replace(/^[0-9a-f]{1,4}-[0-9a-f]{1,4}-/i,'').replace(/\s*\(.*\)\s*$/,'').trim()||'Gamepad';
+  return{name,v,p};
+}
+// ---------- button sound effects (off by default) ----------
+let master=null,pack=ls.get('ct:pack')||'off',lastPack=ls.get('ct:lastPack')||'retro',vol=+(ls.get('ct:vol')||.6);
+function audio(){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.connect(ac.destination)}catch(e){return null}}master.gain.value=vol;ac.resume&&ac.resume().catch(()=>{});return ac}
+function env(g,t,a,d,v){g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+d)}
+function osc(type,f0,f1,dur,v,delay=0){const t=ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);if(f1)o.frequency.exponentialRampToValueAtTime(f1,t+dur);env(g,t,.004,dur,v);o.connect(g).connect(master);o.start(t);o.stop(t+dur+.05)}
+function noise(dur,f,q,v,type='bandpass',f1,delay=0){const t=ac.currentTime+delay,n=Math.max(1,ac.sampleRate*dur|0),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;
+  const s=ac.createBufferSource();s.buffer=b;const fl=ac.createBiquadFilter();fl.type=type;fl.frequency.setValueAtTime(f,t);if(f1)fl.frequency.exponentialRampToValueAtTime(f1,t+dur);fl.Q.value=q;const g=ac.createGain();env(g,t,.003,dur,v);s.connect(fl).connect(g).connect(master);s.start(t)}
+const PACKS={
+  retro:[()=>osc('square',300,750,.14,.16),()=>{osc('square',988,0,.07,.14);osc('square',1319,0,.22,.14,.07)},()=>osc('sawtooth',1400,180,.16,.11),()=>[523,659,784,1047].forEach((f,k)=>osc('triangle',f,0,.08,.2,k*.06)),
+    ()=>osc('square',660,0,.05,.12),()=>osc('square',880,0,.05,.12),()=>noise(.25,400,2,.35,'bandpass',2400),()=>noise(.25,2400,2,.35,'bandpass',400),
+    ()=>osc('triangle',440,660,.08,.18),()=>osc('triangle',660,440,.08,.18),()=>osc('sine',220,70,.12,.4),()=>osc('sine',300,90,.12,.4),
+    ()=>osc('square',523,0,.035,.1),()=>osc('square',392,0,.035,.1),()=>osc('square',440,0,.035,.1),()=>osc('square',587,0,.035,.1),
+    ()=>{osc('sine',880,0,.3,.2);osc('sine',1320,0,.4,.15,.08)},()=>noise(.06,3000,.7,.4,'highpass'),()=>osc('square',740,1100,.06,.12),()=>osc('square',520,780,.06,.12),()=>osc('square',620,930,.06,.12)],
+  arcade:[()=>osc('sine',160,45,.2,.7),()=>{noise(.15,1800,.8,.45);osc('triangle',220,120,.08,.25)},()=>noise(.05,8000,.7,.3,'highpass'),()=>[0,.012,.024].forEach(d=>noise(.04,1500,1.2,.4,'bandpass',0,d)),
+    ()=>osc('sine',220,110,.22,.45),()=>osc('sine',300,150,.2,.45),()=>noise(.7,6000,.5,.25,'highpass'),()=>noise(.5,9000,.5,.22,'highpass'),
+    ()=>{osc('square',560,0,.12,.1);osc('square',845,0,.12,.08)},()=>{osc('square',845,0,.12,.1);osc('square',1260,0,.12,.07)},()=>osc('sine',90,40,.35,.6),()=>osc('sine',120,50,.3,.55),
+    ()=>osc('sawtooth',110,0,.15,.12),()=>osc('sawtooth',82,0,.15,.12),()=>osc('sawtooth',98,0,.15,.12),()=>osc('sawtooth',123,0,.15,.12),
+    ()=>{osc('sine',200,190,1.2,.3);osc('sine',301,290,1,.15)},()=>noise(.02,4000,3,.5),()=>noise(.04,2500,2,.4),()=>osc('sine',700,0,.05,.3),()=>osc('sine',900,0,.05,.3)],
+  clicks:Array.from({length:21},(_,i)=>()=>{noise(.018,(i===6||i===7?700:1400+(i%9)*260),1.4,.45);noise(.012,5200,.8,.15,'highpass',0,.01)})
+};
+function sfx(i){if(pack==='off'||!audio())return;const P=PACKS[pack];(P[i]||P[18])()}
+function setPack(p){pack=p;if(p!=='off'){lastPack=p;ls.set('ct:lastPack',p)}ls.set('ct:pack',p);$('sndPack').querySelectorAll('[data-pk]').forEach(b=>b.classList.toggle('on',b.dataset.pk===p));
+  $('bMute').classList.toggle('on',p!=='off');$('muteX').style.display=p==='off'?'':'none';$('waves').style.display=p==='off'?'none':'';if(p!=='off'&&audio())(PACKS[p][1])()}
+
+// ---------- canvases ----------
+function hiDpi(c){const p={c,ctx:c.getContext('2d'),w:0,h:0};const ro=new ResizeObserver(()=>{const d=devicePixelRatio||1;p.w=c.clientWidth;p.h=c.clientHeight;c.width=p.w*d;c.height=p.h*d;p.ctx.setTransform(d,0,0,d,0,0)});ro.observe(c);return p}
+const plots=[hiDpi($('pl0')),hiDpi($('pl1'))],trCv=hiDpi($('trCv')),tmCv=hiDpi($('tmCv'));
+function drawPlot(i,x,y){
+  const {ctx,w}=plots[i];if(!w)return;const r=w/2-3,cx=w/2,cy=w/2;ctx.clearRect(0,0,w,w);
+  ctx.strokeStyle='#4a4a5a';ctx.lineWidth=1;ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(cx-r,cy);ctx.lineTo(cx+r,cy);ctx.moveTo(cx,cy-r);ctx.lineTo(cx,cy+r);ctx.stroke();
+  if(dz>0){ctx.fillStyle='#7b4dff24';ctx.beginPath();ctx.arc(cx,cy,r*dz,0,7);ctx.fill()}
+  const cb=S.circ[i];if(cb.some(v=>v>0)){ctx.strokeStyle='#5fe0a0aa';ctx.lineWidth=1.3;ctx.beginPath();let first=true;
+    for(let k=0;k<=72;k++){const b=k%72,m=cb[b];if(!m){first=true;continue}const a=(b+.5)/72*Math.PI*2-Math.PI,px=cx+Math.cos(a)*m*r,py=cy+Math.sin(a)*m*r;first?ctx.moveTo(px,py):ctx.lineTo(px,py);first=false}ctx.stroke()}
+  ctx.fillStyle='#7b4dff';S.trail[i].forEach((q,k,t)=>{ctx.globalAlpha=k/t.length*.35;ctx.beginPath();ctx.arc(cx+q[0]*r,cy+q[1]*r,2,0,7);ctx.fill()});ctx.globalAlpha=1;
+  const px=cx+clamp(x)*r,py=cy+clamp(y)*r;
+  ctx.strokeStyle='#7b4dff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(px,py);ctx.stroke();ctx.beginPath();ctx.arc(px,py,4.5,0,7);ctx.fill();
+}
+
+// ---------- HID parsers ----------
+const B=v=>({value:v?1:0,pressed:!!v});
+const A=v=>({value:v,pressed:v>.12});
+function hat(h){return[h===0||h===1||h===7,h===3||h===4||h===5,h===5||h===6||h===7,h===1||h===2||h===3]}
+function touchPts(u,offs,maxY){const t=[];for(const o of offs){const c=u(o);if(c&0x80)continue;const x=u(o+1)|((u(o+2)&15)<<8),y=(u(o+2)>>4)|(u(o+3)<<4);t.push({x:Math.min(1,x/1920),y:Math.min(1,y/maxY),id:c&0x7f})}return t}
+function psCommon(sticks,f,m,x,l2,r2){
+  const [up,dn,lf,rt]=hat(f&15);
+  return{axes:sticks.map(v=>(v-127.5)/127.5),buttons:[B(f&0x20),B(f&0x40),B(f&0x10),B(f&0x80),B(m&1),B(m&2),A(l2/255),A(r2/255),B(m&0x10),B(m&0x20),B(m&0x40),B(m&0x80),B(up),B(dn),B(lf),B(rt),B(x&1),B(x&2)]};
+}
+function parseSimple(dv){const u=i=>dv.getUint8(i);if(dv.byteLength<9)return null;return psCommon([u(0),u(1),u(2),u(3)],u(4),u(5),u(6),u(7),u(8))}
+function parseDS(id,dv){
+  const len=dv.byteLength;let b;
+  if(id===0x31){b=1;H.bt=true}else if(id===0x01&&len>=60){b=0;H.bt=false}else if(id===0x01)return parseSimple(dv);else return null;
+  const u=i=>dv.getUint8(b+i),s=i=>dv.getInt16(b+i,true);
+  const p=psCommon([u(0),u(1),u(2),u(3)],u(7),u(8),u(9),u(4),u(5));p.buttons.push(B(u(9)&4));
+  p.touches=touchPts(u,[32,36],1080);p.motion={g:[s(15),s(17),s(19)],a:[s(21),s(23),s(25)]};
+  const st=u(52);p.battery={pct:Math.min(100,(st&15)*10+5),charging:(st>>4)===1};return p;
+}
+function parseDS4(id,dv){
+  let b;if(id===0x11){b=2;H.bt=true}else if(id===0x01&&dv.byteLength>=60){b=0;H.bt=false}else if(id===0x01)return parseSimple(dv);else return null;
+  const u=i=>dv.getUint8(b+i),s=i=>dv.getInt16(b+i,true);
+  const p=psCommon([u(0),u(1),u(2),u(3)],u(4),u(5),u(6),u(7),u(8));
+  p.touches=touchPts(u,[34,38],942);p.motion={g:[s(12),s(14),s(16)],a:[s(18),s(20),s(22)]};
+  const lv=u(29)&15;p.battery={pct:Math.min(100,lv*10),charging:!!(u(29)&0x10)};return p;
+}
+function parseSW2(id,dv){
+  if(id!==0x09||dv.byteLength<11)return null;
+  const u=i=>dv.getUint8(i),b2=u(2),b3=u(3),b4=u(4);
+  const st=o=>[u(o)|((u(o+1)&15)<<8),(u(o+1)>>4)|(u(o+2)<<4)];
+  const raw=[...st(5),...st(8)];
+  if(!H.center)H.center=raw.map(v=>v>1700&&v<2400?v:2048);
+  const axes=raw.map((v,i)=>{let n=(v-H.center[i])/1600;if(i%2)n=-n;return clamp(n)});
+  return{axes,rawAxes:raw,buttons:[B(b2&1),B(b2&2),B(b2&4),B(b2&8),B(b3&0x10),B(b2&0x10),B(b3&0x20),B(b2&0x20),B(b3&0x40),B(b2&0x40),B(b3&0x80),B(b2&0x80),B(b3&8),B(b3&1),B(b3&4),B(b3&2),B(b4&1),B(b4&2),B(b4&0x10),B(b4&8),B(b4&4)],extra:['C','GL','GR']};
+}
+
+async function connectHid(){
+  const info=$('hidInfo');showTab('raw');
+  if(!('hid' in navigator)){info.textContent='WebHID is not available in this browser. Use desktop Chrome or Edge.';return}
+  try{
+    const [d]=await navigator.hid.requestDevice({filters:[{vendorId:0x054c},{vendorId:0x057e},{vendorId:0x045e},{usagePage:1,usage:5},{usagePage:1,usage:4}]});
+    if(!d){info.textContent='No device chosen.';return}
+    await openHid(d);
+  }catch(e){info.textContent=blockedMsg('WebHID',e);$('dsTipMsg').textContent=info.textContent}
+}
+async function openHid(d){
+  const info=$('hidInfo');
+  try{
+    if(!d.opened)await d.open();
+    if(H.dev!==d)await closeHid(true);H.dev=d;H.center=null;LT.init=false;
+    const key=hex4(d.vendorId)+':'+hex4(d.productId);
+    H.key=key;H.prof=loadProf(key+':hid');H.fixedId=key==='057e:2069'?9:null;H.mainId=H.fixedId;H.mainLen=0;H.bytes=null;
+    H.kind=key==='054c:0ce6'||key==='054c:0df2'?'ds':key==='054c:09cc'||key==='054c:05c4'?'ds4':key==='057e:2069'?'sw2':'raw';
+    if(H.kind==='ds'){try{await d.receiveFeatureReport(0x05)}catch(e){}}
+    H.id=`${PRODUCTS[key]||d.productName||'HID device'} (Vendor: ${hex4(d.vendorId)} Product: ${hex4(d.productId)})`;
+    info.textContent=`${PRODUCTS[key]||d.productName} · ${key} · ${H.kind==='raw'?'no built-in decoder; use Map to set it up':'decoding live'}`;
+    if(H.kind==='sw2')info.textContent+='. If nothing arrives, press Wake Switch 2 Pro first.';
+    d.oninputreport=onReport;updLightsNote();$('dsTip').hidden=true;
+  }catch(e){info.textContent=blockedMsg('WebHID',e)}
+}
+const hidAllowed=()=>'hid' in navigator&&!(document.featurePolicy&&document.featurePolicy.allowsFeature&&!document.featurePolicy.allowsFeature('hid'));
+let autoT=-1e9;
+async function autoHid(){
+  if(!hidAllowed()||H.dev||demo)return;const now=performance.now();if(now-autoT<2000)return;autoT=now;
+  try{const d=(await navigator.hid.getDevices()).find(x=>x.vendorId===0x054c&&[0x0ce6,0x0df2,0x09cc,0x05c4].includes(x.productId));if(d&&!H.dev)await openHid(d)}catch(e){}
+}
+let tipDismissed=false;
+function updDsTip(pad){
+  const i=parseId(pad.id),ds=!pad.demo&&!pad.hid&&i.v==='054c';
+  $('dsTip').hidden=!ds||tipDismissed||W.active;if(!ds)return;
+  if(!hidAllowed()){$('dsTipMsg').textContent='This viewer blocks direct controller access. Open the downloaded controller-tester.html in Chrome or Edge to see your finger on the touchpad.';$('bDsHid').hidden=true}
+  else autoHid();
+}
+function blockedMsg(api,e){return /policy|SecurityError|not allowed|disallowed/i.test(e.name+' '+e.message)?`${api} is blocked inside this viewer. Download the tester file and open it in Chrome to use it.`:`${api} error: ${e.message}`}
+function onReport(e){
+  const now=performance.now();let p=null;const len=e.data.byteLength;
+  if(H.fixedId==null&&(H.mainId==null||len>H.mainLen)){H.mainId=e.reportId;H.mainLen=len}
+  const main=e.reportId===H.mainId;
+  if(main){H.bytes=new Uint8Array(e.data.buffer.slice(e.data.byteOffset,e.data.byteOffset+len));TM.push(now)}
+  try{p=H.kind==='ds'?parseDS(e.reportId,e.data):H.kind==='ds4'?parseDS4(e.reportId,e.data):H.kind==='sw2'?parseSW2(e.reportId,e.data):null}catch(err){p=null}
+  if(H.prof&&main){const m=mapHid(H.bytes,H.prof);p={...(p||{}),buttons:m.buttons,axes:m.axes,extra:H.prof.extra,mapped:true};delete p.rawAxes}
+  if(p){H.seq++;S.upd++;H.pad={...p,id:H.id,mapping:'standard',timestamp:H.seq,hid:true};H.last=now;snapFeed(p.axes,now)}
+  if(now-H.rawT>80&&!$('p-raw').hidden){H.rawT=now;const bytes=new Uint8Array(e.data.buffer,e.data.byteOffset,Math.min(64,len));
+    $('hidOut').textContent=`Report 0x${e.reportId.toString(16).padStart(2,'0')} · ${len} bytes${p?'':' (not decoded)'}\n\n`+[...bytes].map((b,i)=>b.toString(16).padStart(2,'0')+((i+1)%16?' ':'\n')).join('')}
+}
+async function closeHid(quiet){if(H.dev){try{H.dev.oninputreport=null;await H.dev.close()}catch(e){}}H.dev=null;H.pad=null;H.kind=null;lastId=null;updLightsNote();if(!quiet)$('hidInfo').textContent='Disconnected.'}
+navigator.hid&&navigator.hid.addEventListener('disconnect',e=>{if(e.device===H.dev)closeHid()});
+
+async function wakeSwitch2(){
+  const out=t=>{$('wakeOut').textContent=t;$('hidInfo').textContent=t};
+  if(!('usb' in navigator)){out('WebUSB is not available here. Use desktop Chrome or Edge.');return}
+  try{
+    const dev=await navigator.usb.requestDevice({filters:[{vendorId:0x057e,productId:0x2069}]});
+    out('Waking…');
+    if(!dev.opened)await dev.open();
+    if(!dev.configuration)await dev.selectConfiguration(1);
+    await dev.claimInterface(1);
+    const alt=dev.configuration.interfaces.find(i=>i.interfaceNumber===1).alternate;
+    const epOut=(alt.endpoints.find(e=>e.direction==='out')||{endpointNumber:2}).endpointNumber;
+    const epIn=(alt.endpoints.find(e=>e.direction==='in')||{}).endpointNumber;
+    for(const c of SW2_CMDS){
+      await dev.transferOut(epOut,new Uint8Array(c));
+      if(epIn)await Promise.race([dev.transferIn(epIn,64).catch(()=>{}),new Promise(r=>setTimeout(r,250))]);
+    }
+    H.usb=dev;H.usbOut=epOut;H.center=null;
+    out('Awake. Press a button. If the diagram stays still, click "Then read via WebHID".');
+  }catch(e){out(e.name==='NotFoundError'?'No controller chosen.':blockedMsg('WebUSB',e))}
+}
+
+// ---------- DualSense / DualShock 4 output (lights, triggers, rumble) ----------
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(const x of b)c=CRC[(c^x)&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+const LT={rgb:[123,77,255],player:1,mute:0,trig:[{m:'off',s:.6,p:.3},{m:'off',s:.6,p:.3}],init:false,seq:0};
+const TMODES=[['off','Off'],['res','Resistance'],['weap','Weapon'],['vib','Vibration']];
+function trigBytes(t){const b=new Uint8Array(11),s=Math.round(t.s*255),p=Math.round(t.p*200);
+  if(t.m==='res'){b[0]=0x01;b[1]=p;b[2]=s}else if(t.m==='weap'){b[0]=0x02;b[1]=p;b[2]=Math.min(255,p+70);b[3]=s}else if(t.m==='vib'){b[0]=0x06;b[1]=Math.round(8+t.s*32);b[2]=s;b[3]=p}else b[0]=0x05;return b}
+async function padSend(motor){
+  if(!H.dev||!['ds','ds4'].includes(H.kind))return false;
+  if(H.kind==='ds4'){if(H.bt)throw new Error('DualShock 4 lights work over USB only here');const d=new Uint8Array(31);d[0]=0x07;if(motor){d[3]=motor.weak;d[4]=motor.strong}d[5]=LT.rgb[0];d[6]=LT.rgb[1];d[7]=LT.rgb[2];await H.dev.sendReport(0x05,d);return true}
+  const c=new Uint8Array(47);
+  c[0]=0x04|0x08|(motor?0x03:0);c[1]=0x01|0x04|0x10;if(motor){c[2]=motor.weak;c[3]=motor.strong}
+  c[8]=LT.mute;c.set(trigBytes(LT.trig[1]),10);c.set(trigBytes(LT.trig[0]),21);
+  if(!LT.init){c[38]=0x02;c[41]=0x02;LT.init=true}
+  c[43]=[0,0x04,0x0A,0x15,0x1B,0x1F][LT.player];c[44]=LT.rgb[0];c[45]=LT.rgb[1];c[46]=LT.rgb[2];
+  if(!H.bt){await H.dev.sendReport(0x02,c);return true}
+  const buf=new Uint8Array(77);buf[0]=(LT.seq<<4)&0xF0;LT.seq=(LT.seq+1)&15;buf[1]=0x10;buf.set(c,2);
+  const ci=new Uint8Array(75);ci[0]=0xA2;ci[1]=0x31;ci.set(buf.subarray(0,73),2);const crc=crc32(ci);
+  buf[73]=crc&255;buf[74]=(crc>>>8)&255;buf[75]=(crc>>>16)&255;buf[76]=(crc>>>24)&255;
+  await H.dev.sendReport(0x31,buf);return true;
+}
+const SW2_LED=[0,0x01,0x03,0x07,0x0F];
+function lightsMode(){
+  if(demo)return'ds';if(H.dev&&(H.kind==='ds'||H.kind==='ds4'))return H.kind;
+  const id=curPad?curPad.id:'';if(/Vendor:\s*057e.*Product:\s*2069/i.test(id))return'sw2';
+  const i=parseId(id);if(i.v==='054c')return i.p==='09cc'||i.p==='05c4'?'ds4':'ds';return null;
+}
+function updLights(){
+  const m=lightsMode();$('tabLights').hidden=!m;if(!m&&tabOpen('lights'))showTab('drift');
+  $('ltBar').hidden=!(m==='ds'||m==='ds4');$('ltPl').hidden=!(m==='ds'||m==='sw2');$('ltAll').hidden=m==='sw2';$('ltMu').hidden=m!=='ds';$('ltTrig').hidden=m!=='ds';
+  if(m==='sw2'&&LT.player>4)LT.player=1;
+  const hidOk=H.dev&&(H.kind==='ds'||H.kind==='ds4');
+  $('ltNote').textContent=m==='sw2'?'The Switch 2 Pro has four player lights and no lightbar or adaptive triggers. The first time, Chrome asks you to pick the controller.':
+    demo?'Demo: connect a real DualSense with WebHID to change its lights.':hidOk?(H.kind==='ds4'?'DualShock 4: lightbar only, over USB.':'Changes apply instantly.'):m==='ds4'?'Connect with WebHID to change the DualShock 4 lightbar.':'Connect with WebHID to change the lightbar, player lights and adaptive triggers.';
+  $('ltNote').className='small'+(hidOk?' okc':'');
+}
+async function sw2Led(n){
+  try{
+    let d=H.usb&&H.usb.opened?H.usb:null;
+    if(!d){if(!('usb' in navigator))throw new Error('WebUSB is not available in this browser');
+      d=(await navigator.usb.getDevices()).find(x=>x.vendorId===0x057e&&x.productId===0x2069)||await navigator.usb.requestDevice({filters:[{vendorId:0x057e,productId:0x2069}]});
+      if(!d.opened)await d.open();if(!d.configuration)await d.selectConfiguration(1);try{await d.claimInterface(1)}catch(e){}
+      const alt=d.configuration.interfaces.find(i=>i.interfaceNumber===1).alternate;H.usb=d;H.usbOut=(alt.endpoints.find(e=>e.direction==='out')||{endpointNumber:2}).endpointNumber}
+    await d.transferOut(H.usbOut||2,new Uint8Array([0x09,0x91,0x00,0x07,0x00,0x08,0x00,0x00,SW2_LED[n],0,0,0,0,0,0,0]));
+    $('ltNote').textContent=n?`Player ${n} lights set.`:'Player lights off.';$('ltNote').className='small okc';
+  }catch(e){$('ltNote').textContent=e.name==='NotFoundError'?'No controller chosen.':blockedMsg('WebUSB',e);$('ltNote').className='small'}
+}
+function lightsApply(){padSend().then(ok=>{if(ok)$('ltNote').textContent='Sent to the controller.'}).catch(e=>$('ltNote').textContent='Could not send: '+e.message)}
+function updLightsNote(){if(typeof updLights==='function')return updLights();const ok=H.dev&&(H.kind==='ds'||H.kind==='ds4');$('ltNote').textContent=ok?(H.kind==='ds4'?'DualShock 4: lightbar only (USB).':'Changes apply instantly.'):'Lightbar, player lights and adaptive triggers need a DualSense connected with WebHID.';$('ltNote').className='small'+(ok?' okc':'')}
+function rebuildTrigUI(){
+  const L=LAYOUTS[layout].trig;
+  $('ltTrig').innerHTML=[0,1].map(k=>`<div class="pills" style="margin-top:8px"><span>${L[k]} trigger</span>${TMODES.map(([m,n])=>`<button data-tk="${k}" data-tm="${m}" class="${LT.trig[k].m===m?'on':''}">${n}</button>`).join('')}</div>
+    <div class="grid2"><label class="row"><span>Strength</span><b id="tsv${k}">${LT.trig[k].s.toFixed(2)}</b></label><label class="row"><span>Start point</span><b id="tpv${k}">${LT.trig[k].p.toFixed(2)}</b></label>
+    <input type="range" min="0.05" max="1" step="0.05" value="${LT.trig[k].s}" data-tks="${k}" aria-label="${L[k]} strength"><input type="range" min="0" max="1" step="0.05" value="${LT.trig[k].p}" data-tkp="${k}" aria-label="${L[k]} start point"></div>`).join('');
+}
+$('ltSw').innerHTML=[[123,77,255],[255,40,60],[40,220,120],[30,140,255],[255,170,20],[255,255,255],[0,0,0]].map(c=>`<button class="sw" data-rgb="${c}" style="background:rgb(${c})" aria-label="rgb ${c}"></button>`).join('');
+$('ltSw').addEventListener('click',e=>{const b=e.target.closest('[data-rgb]');if(!b)return;LT.rgb=b.dataset.rgb.split(',').map(Number);$('ltColor').value='#'+LT.rgb.map(v=>v.toString(16).padStart(2,'0')).join('');lightsApply()});
+$('ltColor').oninput=e=>{const h=e.target.value;LT.rgb=[1,3,5].map(i=>parseInt(h.substr(i,2),16));lightsApply()};
+$('ltPl').addEventListener('click',e=>{const b=e.target.closest('[data-pl]');if(!b)return;LT.player=+b.dataset.pl;$('ltPl').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));lightsMode()==='sw2'?sw2Led(LT.player):lightsApply()});
+$('ltMu').addEventListener('click',e=>{const b=e.target.closest('[data-mu]');if(!b)return;LT.mute=+b.dataset.mu;$('ltMu').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));lightsApply()});
+$('ltTrig').addEventListener('click',e=>{const b=e.target.closest('[data-tm]');if(!b)return;LT.trig[+b.dataset.tk].m=b.dataset.tm;rebuildTrigUI();lightsApply()});
+$('ltTrig').addEventListener('input',e=>{const t=e.target;if(t.dataset.tks){const k=+t.dataset.tks;LT.trig[k].s=+t.value;$('tsv'+k).textContent=(+t.value).toFixed(2)}if(t.dataset.tkp){const k=+t.dataset.tkp;LT.trig[k].p=+t.value;$('tpv'+k).textContent=(+t.value).toFixed(2)}lightsApply()});
+
+// ---------- mapping profiles + wizard ----------
+const PK=k=>'ctmap:'+k;
+function loadProf(k){try{return JSON.parse(ls.get(PK(k))||'null')}catch(e){return null}}
+function saveProf(k,p){ls.set(PK(k),JSON.stringify(p))}
+let gpProfKey=null,gpProf=null,W={active:false};
+function gpKey(raw){const i=parseId(raw.id);return(i.v?i.v+':'+i.p:raw.id)+':gp'}
+const d12=(b,o)=>[b[o]|((b[o+1]&15)<<8),(b[o+1]>>4)|(b[o+2]<<4)];
+const hv=(b,s)=>s.bits===8?b[s.o]:d12(b,s.o)[s.part];
+function mapHid(b,P){
+  const buttons=Array.from({length:P.n},(_,i)=>{const m=P.buttons[i];return B(m&&b.length>m.byte&&(b[m.byte]&m.mask)===m.val)});
+  const axes=P.sticks.flatMap(s=>['x','y'].map(a=>s[a]?clamp((hv(b,s[a])-s[a].c)*s[a].s/s[a].r):0));
+  return{buttons,axes};
+}
+function mapGp(raw,P){
+  const buttons=Array.from({length:P.n},(_,i)=>{const m=P.buttons[i];if(!m)return B(0);
+    if(m.btn!=null){const b=raw.buttons[m.btn];return b?A(b.value):B(0)}
+    const v=raw.axes[m.axis];return B(v!=null&&Math.abs(v-m.val)<.2)});
+  const axes=P.sticks.flatMap(s=>['x','y'].map(a=>s[a]?clamp((raw.axes[s[a].a]-s[a].c)*s[a].s/s[a].r):0));
+  return{id:raw.id,mapping:'standard',timestamp:raw.timestamp,buttons,axes,vibrationActuator:raw.vibrationActuator,extra:P.extra,mapped:true,builtin:!!P.builtin};
+}
+function profFor(raw){const k=gpKey(raw);return loadProf(k)||BUILTIN[k]||null}
+function gpSnap(){try{const r=navigator.getGamepads()[sel];return r?{b:r.buttons.map(x=>x.pressed),a:[...r.axes],id:r.id}:null}catch(e){return null}}
+function usedRes(){const u=new Set();W.prof.sticks.forEach(s=>['x','y'].forEach(a=>{const p=s[a];if(!p)return;if(W.src==='gp')u.add(p.a);else if(p.bits===8)u.add(p.o);else{u.add(p.o);u.add(p.o+1);u.add(p.o+2)}}));return u}
+function startWizard(){
+  if(demo){wizNote('Turn off the demo first, then map your controller.');return}
+  const src=H.dev&&H.bytes?'hid':gpSnap()?'gp':null;
+  if(!src){wizNote('Connect a controller and press a button first.');return}
+  const info=src==='hid'?{v:H.key.slice(0,4),p:H.key.slice(5)}:parseId(gpSnap().id);
+  const g=gfxFor(info,src==='hid'?H.id:gpSnap().id);if(g)setGraphic(g);
+  const extra=info.v==='057e'&&info.p==='2069'?['C','GL','GR']:[];
+  const L=names();
+  const steps=[[0,'x','LEFT','RIGHT'],[0,'y','LEFT','UP'],[1,'x','RIGHT','RIGHT'],[1,'y','RIGHT','UP']].map(([s,ax,n,d])=>({k:'stick',s,ax,t:`Push the ${n} stick all the way ${d}, then let go`}))
+    .concat(Array.from({length:18},(_,i)=>({k:'btn',i,t:`Press and release ${L[i]}`})),extra.map((n,j)=>({k:'btn',i:18+j,t:`Press and release ${n}`})));
+  stopGame();W={active:true,src,steps,extra,step:0,phase:'base',base:null,noise:null,prev:null,t0:0,found:null,cands:{},prof:{buttons:{},sticks:[{},{}]}};
+  $('wake').hidden=true;$('wiz').hidden=false;['wizBack','wizSkip','wizCancel'].forEach(id=>$(id).hidden=false);wizRender();
+}
+function wizNote(t){$('wiz').hidden=false;$('wizTitle').textContent='Map buttons';$('wizMsg').textContent=t;$('wizSub').textContent='';['wizBack','wizSkip'].forEach(id=>$(id).hidden=true);$('wizCancel').hidden=false;$('wizCancel').textContent='Close'}
+function wizTarget(st){clearTargets();if(!st)return;if(st.k==='stick')MC.caps[st.s].forEach(e=>e.classList.add('target'));else targetBtn(st.i)}
+function wizRender(msg){
+  const st=W.steps[W.step];$('wizCancel').textContent='Cancel';
+  $('wizTitle').textContent=W.phase==='base'?'Map buttons: hands off for a second':`Step ${W.step+1} of ${W.steps.length}`;
+  $('wizMsg').textContent=W.phase==='base'?'Measuring the controller at rest…':st?st.t:'';
+  $('wizSub').textContent=msg||(st&&st.k==='btn'&&!(MC.b[st.i]||(st.i===6||st.i===7))?'This button is not on the drawing.':'Skip anything your controller does not have.');
+  wizTarget(W.phase==='base'?null:st);
+}
+function snapCur(){return W.src==='hid'?(H.bytes?H.bytes.slice():null):gpSnap()}
+function wizTick(now){
+  const cur=snapCur();if(!cur){$('wizSub').textContent='Waiting for input…';return}
+  if(W.phase==='base'){
+    if(!W.base){W.base=cur;W.prev=cur;W.t0=now;W.noise=W.src==='hid'?new Uint8Array(cur.length):null}
+    if(W.src==='hid'){for(let i=0;i<cur.length;i++)W.noise[i]|=cur[i]^W.prev[i];W.prev=cur}
+    if(now-W.t0>1000){W.base=cur;W.phase='step';wizRender()}return;
+  }
+  if(W.phase==='pause'){if(now>W.until){W.base=cur;W.phase='step';W.found=null;W.cands={};wizRender()}return}
+  const st=W.steps[W.step];if(!st){finishWizard();return}
+  st.k==='stick'?stickTick(st,cur):btnTick(st,cur,now);
+}
+function findHidAxis(cur,base,used,st){
+  const x=W.prof.sticks[st.s].x;
+  if(st.ax==='y'&&x&&x.bits===12){const sp={o:x.o,bits:12,part:1-x.part};const d=hv(cur,sp)-hv(base,sp);if(Math.abs(d)>350)return{...sp,c:hv(base,sp),d}}
+  let best=null;const free=o=>!used.has(o)&&W.noise[o]!==255;
+  for(let o=0;o+2<cur.length;o++){if(!free(o)||!free(o+1)||!free(o+2))continue;
+    for(const p of[0,1]){const a=d12(cur,o)[p]-d12(base,o)[p],b=d12(cur,o)[1-p]-d12(base,o)[1-p],sc=Math.abs(a)-2*Math.abs(b);
+      const c0=d12(base,o)[p];if(c0>900&&c0<3200&&Math.abs(a)>350&&Math.abs(a)<2100&&(!best||sc>best.sc))best={o,bits:12,part:p,c:c0,d:a,sc}}}
+  if(best)return best;
+  for(let o=0;o<cur.length;o++){if(!free(o))continue;const a=cur[o]-base[o];if(base[o]>50&&base[o]<206&&Math.abs(a)>60&&(!best||Math.abs(a)>Math.abs(best.d)))best={o,bits:8,c:base[o],d:a}}
+  return best;
+}
+function stickTick(st,cur){
+  const used=usedRes();
+  if(!W.found){
+    let f=null;
+    if(W.src==='hid')f=findHidAxis(cur,W.base,used,st);
+    else{cur.a.forEach((v,a)=>{if(used.has(a))return;const d=v-W.base.a[a];if(Math.abs(d)>.5&&(!f||Math.abs(d)>Math.abs(f.d)))f={a,c:W.base.a[a],d}})}
+    if(f){f.r=Math.abs(f.d);f.s=st.ax==='x'?(f.d>0?1:-1):(f.d>0?-1:1);W.found=f;wizRender('Got it. Now let go.')}
+    return;
+  }
+  const f=W.found,d=(W.src==='hid'?hv(cur,f):cur.a[f.a])-f.c;f.r=Math.max(f.r,Math.abs(d));
+  if(Math.abs(d)<f.r*.25){const spec=W.src==='hid'?{o:f.o,bits:f.bits,part:f.part,c:f.c,s:f.s,r:Math.max(f.bits===8?40:300,f.r*.95)}:{a:f.a,c:f.c,s:f.s,r:Math.max(.3,f.r*.95)};W.prof.sticks[st.s][st.ax]=spec;wizNext()}
+}
+function btnTick(st,cur,now){
+  const used=usedRes();
+  if(W.src==='hid'){
+    for(let i=0;i<cur.length;i++){if(used.has(i))continue;const diff=(cur[i]^W.base[i])&~W.noise[i];
+      for(let m=1;m<256;m<<=1)if(diff&m){const k=i+':'+m;if(!W.cands[k])W.cands[k]={byte:i,mask:m,val:cur[i]&m,t:now}}}
+    for(const k in W.cands){const c=W.cands[k];
+      if((cur[c.byte]&c.mask)!==c.val){delete W.cands[k];if(now-c.t>30&&now-c.t<3000){W.prof.buttons[st.i]={byte:c.byte,mask:c.mask,val:c.val};wizNext();return}}
+      else if(now-c.t>3000){W.noise[c.byte]|=c.mask;delete W.cands[k]}}
+  }else{
+    cur.b.forEach((p,j)=>{if(p&&!W.base.b[j]&&!W.cands['b'+j])W.cands['b'+j]={btn:j}});
+    cur.a.forEach((v,a)=>{if(used.has(a))return;const d=v-W.base.a[a];if(Math.abs(d)>.5){const c=W.cands['a'+a];if(!c||Math.abs(d)>Math.abs(c.val-W.base.a[a]))W.cands['a'+a]={axis:a,val:v}}});
+    for(const k in W.cands){const c=W.cands[k];const rel=c.btn!=null?!cur.b[c.btn]:Math.abs(cur.a[c.axis]-W.base.a[c.axis])<.2;
+      if(rel){W.prof.buttons[st.i]=c.btn!=null?{btn:c.btn}:{axis:c.axis,val:c.val};wizNext();return}}
+  }
+  if(Object.keys(W.cands).length)$('wizSub').textContent='Got it. Now let go.';
+}
+function wizNext(){W.step++;W.found=null;W.cands={};W.phase='pause';W.until=performance.now()+300;if(W.step>=W.steps.length)finishWizard();else wizRender()}
+function finishWizard(){
+  const P={src:W.src,n:18+W.extra.length,extra:W.extra,buttons:W.prof.buttons,sticks:W.prof.sticks};
+  if(W.src==='hid'){saveProf(H.key+':hid',P);H.prof=P}else{const r=navigator.getGamepads()[sel];const k=r?gpKey(r):gpProfKey;saveProf(k,P);gpProfKey=k;gpProf=P}
+  W={active:false};clearTargets();lastId=null;S.prev=[];resetTests(true);
+  wizNote('Mapping saved for this controller. It loads automatically next time.');setTimeout(()=>{if(!W.active)$('wiz').hidden=true},3500);
+}
+$('bMap').onclick=startWizard;
+$('wizSkip').onclick=()=>{if(W.active&&W.phase!=='base')wizNext()};
+$('wizBack').onclick=()=>{if(!W.active||W.step===0)return;W.step--;const st=W.steps[W.step];if(st.k==='stick')delete W.prof.sticks[st.s][st.ax];else delete W.prof.buttons[st.i];W.found=null;W.cands={};W.phase='pause';W.until=performance.now()+300;wizRender()};
+$('wizCancel').onclick=()=>{W={active:false};clearTargets();$('wiz').hidden=true;lastId=null};
+$('bClearMap').onclick=()=>{if(H.key){ls.del(PK(H.key+':hid'));H.prof=null}if(gpProfKey){ls.del(PK(gpProfKey));gpProf=BUILTIN[gpProfKey]||null}lastId=null;$('hidInfo').textContent='Saved mapping cleared.'};
+$('bCopyMap').onclick=()=>{const P=H.prof||gpProf;if(!P){$('hidInfo').textContent='No saved mapping for the connected controller yet. Run Map first.';return}
+  const key=H.prof?H.key+':hid':gpProfKey;const txt=JSON.stringify({key,profile:P});$('hidOut').textContent=txt;
+  try{navigator.clipboard.writeText(txt).then(()=>$('hidInfo').textContent='Mapping copied.',()=>$('hidInfo').textContent='Copy was blocked here. Select the text below and copy it.')}catch(e){$('hidInfo').textContent='Select the text below and copy it.'}};
+
+// ---------- demo ----------
+function demoPad(now,phase=0){
+  const t=now/1000+phase,step=Math.floor(t/.55)%18,on=ORDER[step];
+  const buttons=Array.from({length:18},(_,i)=>{let v=i===on?1:0;if(i===6)v=Math.max(0,Math.sin(t*1.4));if(i===7)v=Math.max(0,Math.sin(t*1.1+2));return A(v)});
+  return{id:'DualSense demo (Vendor: 054c Product: 0ce6)',mapping:'standard',timestamp:Math.floor(now/8),buttons,axes:[Math.cos(t*1.6),Math.sin(t*1.6),.75*Math.sin(t*1.2),.55*Math.sin(t*2.4)],
+    touches:[{x:.5+.4*Math.sin(t*.9),y:.5+.35*Math.sin(t*1.7)}],motion:{g:[0,Math.round(700*Math.cos(t*.8)),0],a:[0,8192,0]},battery:{pct:80,charging:false},demo:true};
+}
+
+function getPad(now){
+  if(demo)return demoPad(now);
+  if(H.pad&&now-H.last<1500)return H.pad;
+  let pads=[];try{pads=navigator.getGamepads?[...navigator.getGamepads()]:[]}catch(e){pads=[]}
+  const key=pads.map(p=>p?1:0).join('')+sel;
+  if(key!==slotKey){slotKey=key;$('slots').innerHTML=[0,1,2,3].map(i=>`<button data-s="${i}" class="${pads[i]?'c':''} ${i===sel&&pads[i]?'a':''}" aria-label="Player ${i+1}">P${i+1}</button>`).join('')}
+  if(!pads[sel]){const f=pads.findIndex(p=>p);if(f>=0){sel=f;slotKey=''}}
+  const raw=pads[sel];if(!raw)return null;
+  const k=gpKey(raw);if(k!==gpProfKey){gpProfKey=k;gpProf=loadProf(k)||BUILTIN[k]||null}
+  return gpProf&&!W.active?mapGp(raw,gpProf):raw;
+}
+$('slots').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b){sel=+b.dataset.s;slotKey='';lastId=null}});
+
+function onPad(pad){
+  const info=parseId(pad.id);$('name').textContent=info.name;$('dot').classList.add('on');
+  const vend=info.v&&VENDORS[info.v];
+  $('meta').textContent=[vend?vend[0]:null,info.v?`${info.v}:${info.p}`:null,pad.hid?'WebHID':null,pad.builtin?'built-in mapping':pad.mapped?'your mapping':pad.hid?null:pad.mapping==='standard'?'standard mapping':'non-standard mapping'].filter(Boolean).join(' · ');
+  const needs=!pad.demo&&!pad.mapped&&(pad.hid?!['ds','ds4'].includes(H.kind):pad.mapping!=='standard');$('bMap').classList.toggle('attn',needs);
+  $('sAx').textContent=pad.axes.length;extraCodes=pad.extra||(pad.buttons.length===19&&pad.hid?['Mute']:[]);
+  resetTests(false);const g=gfxFor(info,info.name);if(g)setGraphic(g);buildChips(pad.buttons.length);
+  $('wake').hidden=!(info.v==='057e'&&info.p==='2069'&&!pad.hid&&!pad.mapped)||W.active;
+  $('mGp').classList.toggle('on',!pad.hid);$('mHid').classList.toggle('on',!!pad.hid);
+  $('srcName').textContent=pad.demo?'Demo':pad.hid?'WebHID':'Gamepad API';
+  const act=pad.vibrationActuator;$('rumbleSub').textContent=/Vendor:\s*057e.*Product:\s*2069/i.test(pad.id)?'Switch 2 Pro: rumble goes over WebHID. The first time, pick the controller in the browser prompt.':act?`Rumble supported${act.effects?': '+act.effects.join(', '):''}.`:pad.demo?'Demo input has no motors.':H.dev&&(H.kind==='ds'||H.kind==='ds4')?'Rumble goes straight to the controller over WebHID.':'Rumble works through the Gamepad source in Chrome or Edge.';
+}
+
+const fmt=v=>(v>=0?'+':'')+v.toFixed(2);
+const cache={};function setT(id,t){if(cache[id]!==t){cache[id]=t;$(id).textContent=t}}
+function setH(id,h){if(cache[id]!==h){cache[id]=h;$(id).innerHTML=h}}
+const tabOpen=t=>!$('p-'+t).hidden;
+
+// ---------- touch ----------
+function getTouches(pad){
+  if(pad.touches&&pad.touches.length&&pad.touches[0].position)return pad.touches.map(t=>({x:(t.position[0]+1)/2,y:(t.position[1]+1)/2,id:t.touchId}));
+  return pad.touches||null;
+}
+function drawTouches(ts){
+  const g=MC.touch;S.ttrail.push(ts||[]);if(S.ttrail.length>14)S.ttrail.shift();if(!g)return;
+  const X=x=>262+x*276,Y=y=>26+y*156;
+  g.innerHTML=S.ttrail.flatMap((f,k)=>f.map(t=>k===S.ttrail.length-1?`<circle class="tdot" cx="${X(t.x)}" cy="${Y(t.y)}" r="11"/>`:`<circle fill="#7b4dff" opacity="${(k/S.ttrail.length*.4).toFixed(2)}" cx="${X(t.x)}" cy="${Y(t.y)}" r="5"/>`)).join('');
+}
+
+// ---------- input history (combo) ----------
+const ARROWS={1:'↙',2:'↓',3:'↘',4:'←',5:'·',6:'→',7:'↖',8:'↑',9:'↗'};
+const CH={list:[],tok:null,rt:0};
+function dirOf(pad){
+  const b=pad.buttons;let up=bOn(b[12]),dn=bOn(b[13]),lf=bOn(b[14]),rt=bOn(b[15]);const x=pad.axes[0]||0,y=pad.axes[1]||0;
+  if(Math.hypot(x,y)>.5){if(y<-.38)up=true;if(y>.38)dn=true;if(x<-.38)lf=true;if(x>.38)rt=true}
+  return 5+(up?3:dn?-3:0)+(rt?1:lf?-1:0);
+}
+function shortName(i){const n=nameOf(i);return{Cross:'✕',Circle:'○',Square:'□',Triangle:'△',Touchpad:'Pad',Options:'Opt',Create:'Crt'}[n]||n}
+function comboTick(pad,now){
+  const d=dirOf(pad),bs=[];pad.buttons.forEach((b,i)=>{if(i<12||i>15)if(bOn(b))bs.push(i)});
+  const tok=d+'|'+bs.join(',');
+  if(tok!==CH.tok){CH.tok=tok;CH.list.unshift({d,bs,t0:now,t:now});if(CH.list.length>40)CH.list.pop()}else CH.list[0].t=now;
+  if(now-CH.rt<60)return;CH.rt=now;
+  const row=e=>`<b class="ar">${ARROWS[e.d]}</b>${e.bs.map(i=>`<i>${shortName(i)}</i>`).join('')}`;
+  const fr=e=>Math.max(1,Math.round((e.t-e.t0)/16.667));
+  if(tabOpen('inputs'))$('combo').innerHTML=CH.list.map(e=>`<li><span class="fr">${fr(e)}</span>${row(e)}</li>`).join('');
+  if(document.body.classList.contains('ovl'))$('ovStrip').innerHTML=CH.list.slice(0,12).map(e=>`<span>${row(e)}<small style="color:#8d8d9f">${fr(e)}</small></span>`).join('');
+}
+
+// ---------- snapback ----------
+const SB={st:[{m:'idle'},{m:'idle'}],hist:[]};
+function snapFeed(ax,now){
+  for(let s=0;s<2;s++){const x=ax[s*2]||0,y=ax[s*2+1]||0,m=Math.hypot(x,y),q=SB.st[s];
+    if(q.m==='idle'){if(m>.85)SB.st[s]={m:'armed',dx:x/m,dy:y/m}}
+    else if(q.m==='armed'){if(m>.85){q.dx=x/m;q.dy=y/m}else if(m<.4)SB.st[s]={m:'rec',dx:q.dx,dy:q.dy,t0:now,over:0,n:0}}
+    else if(q.m==='rec'){q.n++;q.over=Math.max(q.over,-(x*q.dx+y*q.dy));if(now-q.t0>220){SB.hist.unshift({s,over:q.over,n:q.n});if(SB.hist.length>30)SB.hist.pop();SB.st[s]={m:'idle'}}}}
+}
+function snapAvg(s){const h=SB.hist.filter(e=>e.s===s).slice(0,8);return h.length?h.reduce((a,e)=>a+e.over,0)/h.length:null}
+const snapCls=v=>v<.1?'okc':v<.2?'warnc':'badc';
+function renderSnap(){
+  setH('snapKv',[0,1].map(s=>{const a=snapAvg(s);return`<span>${s?'Right':'Left'} stick</span><b class="${a==null?'':snapCls(a)}">${a==null?'flick it to test':`${Math.round(a*100)}% average overshoot · ${a<.1?'good':a<.2?'slight':'worn'}`}</b>`}).join(''));
+  setH('snapList',SB.hist.slice(0,8).map(e=>`<li><span>${e.s?'Right':'Left'} flick</span><b class="${snapCls(e.over)}">${Math.round(Math.max(0,e.over)*100)}% overshoot</b></li>`).join(''));
+}
+
+// ---------- trace ----------
+const TR={shape:'circle',stick:0,pts:[],bins:new Uint8Array(72),dsum:0,dn:0,path:null};
+function shapePath(sh){return Array.from({length:360},(_,i)=>{const t=i/360*Math.PI*2;
+  if(sh==='square'){const k=i/90|0,f=(i%90)/90,c=[[.75,-.75],[.75,.75],[-.75,.75],[-.75,-.75]],a=c[k],b=c[(k+1)%4];return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
+  if(sh==='eight')return[.8*Math.sin(t),.8*Math.sin(t)*Math.cos(t)];return[.8*Math.cos(t),.8*Math.sin(t)]})}
+function trReset(){TR.pts=[];TR.bins=new Uint8Array(72);TR.dsum=0;TR.dn=0;TR.path=shapePath(TR.shape)}
+trReset();
+function traceFeed(ax){
+  const x=ax[TR.stick*2]||0,y=ax[TR.stick*2+1]||0;if(Math.hypot(x,y)<.25)return;
+  let bj=0,bd=9;TR.path.forEach((p,j)=>{const d=(p[0]-x)**2+(p[1]-y)**2;if(d<bd){bd=d;bj=j}});
+  TR.bins[bj/5|0]=1;TR.dsum+=Math.sqrt(bd);TR.dn++;TR.pts.push([x,y]);if(TR.pts.length>700)TR.pts.shift();
+}
+function trScore(){const cov=TR.bins.reduce((a,b)=>a+b,0)/72,avg=TR.dn?TR.dsum/TR.dn:0;return{cov,avg,score:cov>=.9?Math.max(0,Math.round(100-avg*400)):null}}
+function drawTrace(ax){
+  const {ctx,w,h}=trCv;if(!w)return;ctx.clearRect(0,0,w,h);const r=Math.min(w,h)/2-6,cx=w/2,cy=h/2,P=p=>[cx+p[0]*r,cy+p[1]*r];
+  ctx.strokeStyle='#2c2c3a';ctx.lineWidth=1;ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.stroke();
+  ctx.strokeStyle='#5a5a6e';ctx.lineWidth=10;ctx.lineJoin='round';ctx.globalAlpha=.35;ctx.beginPath();TR.path.forEach((p,i)=>{const q=P(p);i?ctx.lineTo(...q):ctx.moveTo(...q)});ctx.closePath();ctx.stroke();ctx.globalAlpha=1;
+  ctx.strokeStyle='#7b4dff';ctx.lineWidth=2;ctx.beginPath();TR.pts.forEach((p,i)=>{const q=P(p);i?ctx.lineTo(...q):ctx.moveTo(...q)});ctx.stroke();
+  const q=P([clamp(ax[TR.stick*2]||0),clamp(ax[TR.stick*2+1]||0)]);ctx.fillStyle='#c3b1ff';ctx.beginPath();ctx.arc(q[0],q[1],5,0,7);ctx.fill();
+  const s=trScore();setT('trOut',s.score==null?`Coverage ${Math.round(s.cov*100)}%. Keep going all the way around.`:`Score ${s.score} / 100 · average error ${(s.avg*100).toFixed(1)}% of full tilt`);
+}
+$('trShapes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.sh){TR.shape=b.dataset.sh;$('trShapes').querySelectorAll('[data-sh]').forEach(x=>x.classList.toggle('on',x===b));trReset()}
+  else if(b.dataset.ts){TR.stick=+b.dataset.ts;$('trShapes').querySelectorAll('[data-ts]').forEach(x=>x.classList.toggle('on',x===b));trReset()}
+  else if(b.id==='trReset')trReset()});
+
+// ---------- report timing ----------
+const TM={ts:[],push(t){this.ts.push(t);if(this.ts.length>4000)this.ts.splice(0,1000)}};
+function timingStats(now){
+  const ts=TM.ts.filter(t=>now-t<1000);if(ts.length<3)return null;
+  const iv=ts.slice(1).map((t,i)=>t-ts[i]),mean=iv.reduce((a,b)=>a+b,0)/iv.length,sd=Math.sqrt(iv.reduce((a,b)=>a+(b-mean)**2,0)/iv.length);
+  return{rate:ts.length,mean,sd,min:Math.min(...iv),max:Math.max(...iv),iv};
+}
+function renderTiming(now,pad){
+  const s=timingStats(now);
+  setH('tmKv',s?`<span>Reports</span><b>${s.rate} per second</b><span>Interval</span><b>${s.mean.toFixed(2)} ms average</b><span>Jitter</span><b class="${s.sd<1?'okc':s.sd<3?'warnc':'badc'}">${s.sd.toFixed(2)} ms</b><span>Range</span><b>${s.min.toFixed(1)} to ${s.max.toFixed(1)} ms</b>`:'<span>Reports</span><b>waiting for input…</b>');
+  setT('tmNote',pad&&pad.hid?'Measured from every report the controller sends. Wired DualSense reports about 250 times a second, Bluetooth less steadily.':'Gamepad source: the browser only checks once per screen refresh, so this tops out at your display rate. Connect with WebHID for the controller’s true report rate.');
+  const {ctx,w,h}=tmCv;if(!w)return;ctx.clearRect(0,0,w,h);if(!s)return;
+  const bins=new Array(25).fill(0);s.iv.forEach(v=>bins[Math.min(24,Math.floor(v))]++);const mx=Math.max(...bins),bw=w/25;
+  ctx.fillStyle='#7b4dff';bins.forEach((n,i)=>{const bh=n/mx*(h-14);ctx.fillRect(i*bw+1,h-12-bh,bw-2,bh)});
+  ctx.fillStyle='#8d8d9f';ctx.font='10px Inter,sans-serif';['0 ms','8','16','24+'].forEach((t,i)=>ctx.fillText(t,[0,8,16,23][i]*bw+2,h-1));
+}
+
+$('mvBox').innerHTML=`<svg viewBox="-14 -26 828 586"><path fill="#fbfbfd" stroke="#121218" stroke-width="6" d="${sym(14,DSSEG)}"/><path d="M251 20L549 20L537 160C533 182 520 190 498 190L302 190C280 190 267 182 263 160Z" fill="#e6e3f3"/><circle cx="276" cy="262" r="40" fill="#7b4dff"/><circle cx="524" cy="262" r="40" fill="#7b4dff"/></svg>`;
+// ---------- motion: gyro + gravity orientation filter ----------
+// Sensor frame (DualSense/DualShock 4): X right, Y out of the face, Z toward the player. Gyro ~16.4 raw per °/s, accel ~8192 raw per g.
+// The filter integrates the gyro into a quaternion, removes gyro bias while still, and nudges tilt toward gravity (Mahony).
+// Gyro axis signs are learned from how gravity actually moves, so a mirrored axis on some pads is corrected automatically.
+const qm=(a,b)=>[a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3],a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1],a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]];
+const qn=q=>{const l=Math.hypot(...q)||1;return q.map(v=>v/l)};
+const qrot=(q,v)=>{const r=qm(qm(q,[0,...v]),[q[0],-q[1],-q[2],-q[3]]);return[r[1],r[2],r[3]]};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const SIGNS=[[1,1,1],[1,1,-1],[1,-1,1],[1,-1,-1],[-1,1,1],[-1,1,-1],[-1,-1,1],[-1,-1,-1]];
+const MO={q:[1,0,0,0],up:null,bias:[0,0,0],still:0,t:0,prevA:null,err:new Float64Array(8),moved:0,sign:0,qModel:[1,0,0,0],tilt:0,roll:0,turn:0};
+function moReset(){MO.q=[1,0,0,0];MO.up=null}
+function motionFeed(m,now){
+  const dt=MO.t?Math.min(.05,(now-MO.t)/1000):0;MO.t=now;if(!dt)return;
+  const raw=m.g,an=Math.hypot(...m.a)/8192,a=m.a.map(v=>v/(Math.hypot(...m.a)||1));
+  const quiet=raw.every((v,k)=>Math.abs(v-MO.bias[k])<60)&&Math.abs(an-1)<.06;
+  if(quiet){MO.bias=MO.bias.map((b,k)=>b+(raw[k]-b)*.03);MO.still++}else MO.still=0;
+  const w0=raw.map((v,k)=>(v-MO.bias[k])/16.4*Math.PI/180);
+  if(MO.prevA&&Math.hypot(...w0)>.35&&Math.abs(an-1)<.15){
+    const da=a.map((v,k)=>v-MO.prevA[k]);
+    SIGNS.forEach((sg,c)=>{const w=w0.map((v,k)=>v*sg[k]),pr=cross(w,MO.prevA).map(v=>-v*dt);MO.err[c]=MO.err[c]*.995+da.reduce((acc,v,k)=>acc+(v-pr[k])**2,0)});
+    MO.moved++;if(MO.moved>40){let best=0;for(let c=1;c<8;c++)if(MO.err[c]<MO.err[best])best=c;if(best!==MO.sign){MO.sign=best;MO.up=null}}}
+  MO.prevA=a;
+  if(!MO.up){MO.up=a.slice();MO.q=[1,0,0,0]}
+  let w=w0.map((v,k)=>v*SIGNS[MO.sign][k]);
+  if(Math.abs(an-1)<.2){const upB=qrot([MO.q[0],-MO.q[1],-MO.q[2],-MO.q[3]],MO.up),e=cross(a,upB),kp=MO.still>10?2:.8;w=w.map((v,k)=>v+kp*e[k])}
+  MO.q=qn(qm(MO.q,[1,w[0]*dt/2,w[1]*dt/2,w[2]*dt/2]));
+  const q=MO.q;MO.qModel=[q[0],q[1],-q[3],q[2]];
+  MO.tilt=Math.atan2(-a[2],a[1])*180/Math.PI;MO.roll=Math.atan2(a[0],a[1])*180/Math.PI;
+  const f=qrot(q,[0,0,-1]);MO.turn=Math.atan2(f[0],-f[2])*180/Math.PI;
+  if(tabOpen('motion')){
+    const [qw,qx,qy,qz]=MO.qModel,M=[[1-2*(qy*qy+qz*qz),2*(qx*qy-qz*qw),2*(qx*qz+qy*qw)],[2*(qx*qy+qz*qw),1-2*(qx*qx+qz*qz),2*(qy*qz-qx*qw)],[2*(qx*qz-qy*qw),2*(qy*qz+qx*qw),1-2*(qx*qx+qy*qy)]];
+    const S=[1,-1,1],C=(r,c)=>(S[r]*M[r][c]*S[c]).toFixed(5);
+    $('mvBox').style.transform=`matrix3d(${C(0,0)},${C(1,0)},${C(2,0)},0,${C(0,1)},${C(1,1)},${C(2,1)},0,${C(0,2)},${C(1,2)},${C(2,2)},0,0,0,0,1)`;
+    setH('moKv',`<span>Tilt forward</span><b>${MO.tilt.toFixed(0)}°</b><span>Roll</span><b>${MO.roll.toFixed(0)}°</b><span>Turn</span><b>${MO.turn.toFixed(0)}°</b><span>Gyro (raw)</span><b>${m.g.join('  ')}</b><span>Accel (raw)</span><b>${m.a.join('  ')}</b><span>Calibration</span><b class="${MO.still>30?'okc':''}">${MO.still>30?'still, drift removed':'set it down for a moment to remove drift'}</b>`)}
+}
+$('moZero').onclick=moReset;
+
+// ---------- games ----------
+let G={mode:null};
+const best={get r(){return +ls.get('ct:bestReact')||0},get m(){return +ls.get('ct:bestMash')||0}};
+function showBest(){$('gBest').textContent=`Best reaction average: ${best.r?best.r+' ms':'none yet'} · Best mash: ${best.m?best.m+' presses':'none yet'}`}
+showBest();
+function stopGame(){if(G.mode){G={mode:null};clearTargets();setT('gBig','Pick a game')}}
+function gamePool(){return[0,1,2,3,4,5,12,13,14,15].filter(i=>i<S.nButtons&&MC.b[i])}
+function startReact(){if(W.active)return;showTab('games');G={mode:'react',round:0,times:[],miss:0,state:'wait',at:performance.now()+1200+Math.random()*1800};setT('gBig','Get ready…');setT('gSub','Round 1 of 5. Wait for a button to light up.')}
+function startMash(){if(W.active)return;showTab('games');G={mode:'mash',state:'count',at:performance.now()+3000,count:0}}
+function gameTick(now){
+  if(!G.mode)return;
+  if(G.mode==='react'&&G.state==='wait'&&now>=G.at){const pool=gamePool();G.target=pool[Math.random()*pool.length|0];G.state='go';G.goT=now;clearTargets();targetBtn(G.target);setT('gBig',`Press ${nameOf(G.target)}!`)}
+  if(G.mode==='mash'){
+    if(G.state==='count'){const s=Math.ceil((G.at-now)/1000);setT('gBig',s>0?String(s):'GO');setT('gSub','Mash any buttons when it says GO.');if(now>=G.at){G.state='go';G.end=now+10000}}
+    else if(G.state==='go'){setT('gBig',`${G.count} presses`);setT('gSub',`${((G.end-now)/1000).toFixed(1)} s left`);
+      if(now>=G.end){const n=G.count;G={mode:null};setT('gBig',`${n} presses`);setT('gSub',`${(n/10).toFixed(1)} per second.${n>best.m?' New best!':''}`);if(n>best.m)ls.set('ct:bestMash',n);showBest()}}
+  }
+}
+function gamePress(i,now){
+  if(G.mode==='mash'&&G.state==='go'){G.count++;return}
+  if(G.mode!=='react')return;
+  if(G.state==='wait'){G.at=now+1200+Math.random()*1800;setT('gBig','Too soon!');setT('gSub','Wait for the light. Round restarted.');return}
+  if(G.state!=='go')return;
+  if(i!==G.target){G.miss++;setT('gSub',`Wrong button. Press ${nameOf(G.target)}.`);return}
+  const ms=Math.round(now-G.goT);G.times.push(ms);G.round++;clearTargets();
+  if(G.round>=5){const times=G.times,miss=G.miss,avg=Math.round(times.reduce((a,b)=>a+b,0)/times.length),nb=!best.r||avg<best.r;G={mode:null};
+    setT('gBig',`${avg} ms average`);setT('gSub',`${nb?'New best! ':''}Fastest ${Math.min(...times)} ms · slowest ${Math.max(...times)} ms${miss?` · ${miss} wrong presses`:''}.`);
+    if(nb)ls.set('ct:bestReact',avg);showBest();return}
+  G.state='wait';G.at=now+1000+Math.random()*1800;setT('gBig',`${ms} ms`);setT('gSub',`Round ${G.round+1} of 5. Wait for the next one.`);
+}
+$('gReact').onclick=startReact;$('gMash').onclick=startMash;$('gStop').onclick=()=>{stopGame();setT('gSub','Stopped.')};
+
+// ---------- health report ----------
+function checks(){
+  const L=[],add=(n,st,d)=>L.push({n,st,d});
+  const n=S.nButtons,seen=S.seen.size;
+  add('Buttons',seen===0?'na':seen>=n?'pass':seen>=n*.8?'warn':'fail',seen?`${seen} of ${n} pressed`:'not tested');
+  [0,1].forEach(s=>{const r=S.driftRes;add(`${s?'Right':'Left'} stick drift`,!r?'na':r[s].max<=dz?'pass':r[s].max<=dz*2?'warn':'fail',r?`max ${r[s].max.toFixed(3)} at rest`:'not tested')});
+  [0,1].forEach(s=>{const e=S.circErr[s];add(`${s?'Right':'Left'} stick circularity`,e==null?'na':e<8?'pass':e<12?'warn':'fail',e==null?'not tested':`${e.toFixed(1)}% average error`)});
+  const t6=S.tmax[6],t7=S.tmax[7];add('Trigger range',t6+t7===0?'na':t6>=.99&&t7>=.99?'pass':Math.min(t6,t7)>=.9?'warn':'fail',t6+t7===0?'not tested':`${t6.toFixed(2)} / ${t7.toFixed(2)}`);
+  [0,1].forEach(s=>{const a=snapAvg(s);add(`${s?'Right':'Left'} stick snapback`,a==null?'na':a<.1?'pass':a<.2?'warn':'fail',a==null?'not tested':`${Math.round(a*100)}% overshoot`)});
+  const ts=trScore();if(ts.score!=null)add('Precision trace',ts.score>=80?'pass':ts.score>=60?'warn':'fail',`${ts.score} / 100 (${TR.shape==='eight'?'figure 8':TR.shape})`);
+  const tm=timingStats(performance.now());if(tm)add('Report rate','info',`${tm.rate}/s, jitter ${tm.sd.toFixed(1)} ms`);
+  if(curPad&&curPad.battery)add('Battery','info',`${curPad.battery.pct}%`);
+  return L;
+}
+function gradeOf(L){const sc=L.filter(c=>['pass','warn','fail'].includes(c.st));if(sc.length<2)return null;const v=sc.reduce((a,c)=>a+(c.st==='pass'?1:c.st==='warn'?.5:0),0)/sc.length;return v>=.9?'A':v>=.8?'B':v>=.65?'C':v>=.5?'D':'F'}
+const ST_TXT={pass:['Pass','okc'],warn:['Check','warnc'],fail:['Fail','badc'],na:['–',''],info:['Info','']};
+function renderReport(){
+  const L=checks(),g=gradeOf(L);setT('rpGrade',g||'–');$('rpGrade').className='grade '+(g?({A:'okc',B:'okc',C:'warnc',D:'warnc',F:'badc'})[g]:'');
+  setT('rpSum',g?`${L.filter(c=>c.st==='pass').length} passed, ${L.filter(c=>c.st==='warn').length} to check, ${L.filter(c=>c.st==='fail').length} failed.`:'Run at least two tests (press every button, drift, circularity, triggers, snapback) to get a grade.');
+  setH('rpList',L.map(c=>`<li><span>${c.n}</span><b class="${ST_TXT[c.st][1]}">${ST_TXT[c.st][0]} · ${c.d}</b></li>`).join(''));
+}
+$('rpMake').onclick=()=>{
+  const L=checks(),g=gradeOf(L)||'–',c=document.createElement('canvas'),W2=900,H2=170+L.length*44;c.width=W2;c.height=H2;const x=c.getContext('2d');
+  x.fillStyle='#0d0d14';x.fillRect(0,0,W2,H2);x.fillStyle='#7b4dff';x.fillRect(0,0,W2,8);
+  x.fillStyle='#ececf3';x.font='600 30px Inter,sans-serif';x.fillText('Controller health report',40,62);
+  x.font='16px Inter,sans-serif';x.fillStyle='#8d8d9f';x.fillText(`${$('name').textContent} · ${new Date().toLocaleDateString()}`,40,92);
+  x.font='700 76px Inter,sans-serif';x.fillStyle=g==='A'||g==='B'?'#5fe0a0':g==='F'?'#ff6b7a':'#ffb547';x.textAlign='right';x.fillText(g,W2-40,100);x.textAlign='left';
+  L.forEach((r,i)=>{const y=150+i*44;x.fillStyle='#1c1c27';x.fillRect(40,y-28,W2-80,1);x.font='17px Inter,sans-serif';x.fillStyle='#c9c9d6';x.fillText(r.n,40,y);
+    x.fillStyle={pass:'#5fe0a0',warn:'#ffb547',fail:'#ff6b7a'}[r.st]||'#8d8d9f';x.font='600 17px Inter,sans-serif';x.textAlign='right';x.fillText(`${ST_TXT[r.st][0]} · ${r.d}`,W2-40,y);x.textAlign='left'});
+  const url=c.toDataURL('image/png');$('rpImg').innerHTML=`<img alt="Controller health report" src="${url}">`;
+  const a=$('rpDl');a.hidden=false;a.className='';a.innerHTML=`<a href="${url}" download="controller-report.png" style="display:inline-flex;align-items:center;height:32px;padding:0 11px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);font-size:12.5px;font-weight:600;color:#c9c9d6;text-decoration:none">Download PNG</a>`;
+  $('rpCopy').hidden=false;$('rpCopy').onclick=()=>c.toBlob(b=>{try{navigator.clipboard.write([new ClipboardItem({'image/png':b})]).then(()=>$('rpCopy').textContent='Copied',()=>$('rpCopy').textContent='Copy blocked; right-click the image')}catch(e){$('rpCopy').textContent='Copy blocked; right-click the image'}});
+};
+
+// ---------- compare ----------
+let CMP=false;
+function cmpTick(now){
+  let pads=[];try{pads=navigator.getGamepads?[...navigator.getGamepads()]:[]}catch(e){}
+  for(let k=0;k<2;k++){
+    let pad=demo?demoPad(now,k*1.7):pads[k]?(()=>{const P=profFor(pads[k]);return P?mapGp(pads[k],P):pads[k]})():null;
+    if(!pad){setT('cmpN'+k,`P${k+1}: waiting for a controller`);setT('cmpV'+k,'Press a button on a second controller.');paint(CC[k],null);continue}
+    const info=parseId(pad.id),g=gfxFor(info,info.name)||'ds';if(CC[k].g!==g)CC[k]=cacheFor($('cmpH'+k).firstElementChild,g);
+    paint(CC[k],pad);const ax=pad.axes;
+    setT('cmpN'+k,`P${k+1}: ${info.name}`);setT('cmpV'+k,`Left ${fmt(ax[0]||0)}, ${fmt(ax[1]||0)} · Right ${fmt(ax[2]||0)}, ${fmt(ax[3]||0)} · ${pad.buttons.filter(bOn).length} pressed`);
+  }
+}
+$('bCmp').onclick=()=>{if(!CMP&&V3.on)set3D(false);CMP=!CMP;document.body.classList.toggle('cmp',CMP);$('bCmp').classList.toggle('on',CMP)};
+
+// ---------- overlay ----------
+let ovT=0;
+function setOverlay(on){document.body.classList.toggle('ovl',on);if(on){try{location.hash='overlay'}catch(e){}}else{try{history.replaceState(null,'',location.pathname+location.search)}catch(e){try{location.hash=''}catch(e2){}}document.documentElement.classList.remove('ovl-green','ovl-clear')}}
+$('bOvl').onclick=()=>setOverlay(true);$('ovExit').onclick=()=>setOverlay(false);
+$('ovBar').addEventListener('click',e=>{const b=e.target.closest('[data-bg]');if(!b)return;document.documentElement.classList.toggle('ovl-green',b.dataset.bg==='green');document.documentElement.classList.toggle('ovl-clear',b.dataset.bg==='clear')});
+document.addEventListener('mousemove',()=>{if(!document.body.classList.contains('ovl'))return;document.body.classList.add('ovshow');clearTimeout(ovT);ovT=setTimeout(()=>document.body.classList.remove('ovshow'),2500)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('ovl'))setOverlay(false)});
+
+// ---------- 3D model mode ----------
+const V3={buildId:0,on:false,THREE:null,loading:false,rx:-.25,ry:.35,zoom:13,spin:false,motion:false,parts:null};
+function loadThree(){return new Promise((res,rej)=>{if(window.THREE)return res(window.THREE);const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js';sc.onload=()=>res(window.THREE);sc.onerror=()=>rej(new Error('Could not load the 3D engine. Check your internet connection.'));document.head.appendChild(sc)})}
+function pathShapes(T,d,M,map){
+  const tk=d.match(/[MLCQZ]|-?\d*\.?\d+(?:e-?\d+)?/gi)||[];let i=0,cmd='',sh=null,cx=0,cy=0;const out=[],num=()=>+tk[i++];
+  const P=(x,y)=>{const q=M.transformPoint(new DOMPoint(x,y));return map(q.x,q.y)};
+  while(i<tk.length){if(/[A-Za-z]/.test(tk[i]))cmd=tk[i++].toUpperCase();
+    if(cmd==='M'){cx=num();cy=num();sh=new T.Shape();out.push(sh);sh.moveTo(...P(cx,cy));cmd='L'}
+    else if(cmd==='L'){cx=num();cy=num();sh.lineTo(...P(cx,cy))}
+    else if(cmd==='C'){const a=[num(),num(),num(),num(),num(),num()];sh.bezierCurveTo(...P(a[0],a[1]),...P(a[2],a[3]),...P(a[4],a[5]));cx=a[4];cy=a[5]}
+    else if(cmd==='Q'){const a=[num(),num(),num(),num()];sh.quadraticCurveTo(...P(a[0],a[1]),...P(a[2],a[3]));cx=a[2];cy=a[3]}
+    else if(cmd==='Z'){sh&&sh.closePath()}else i++}
+  return out;
+}
+// Real DualSense: "Playstation 5 Dualsense" by AHarmlessPotato on Sketchfab, CC BY 4.0, converted to dualsense.glb with each
+// moving part as its own node (b0-b18 buttons, cap0/cap1 sticks, t6/t7 triggers). The page loads it from window.DS5_GLB_URL
+// when the model is built in (the downloadable single file), otherwise from dualsense.glb next to the page.
+const DS5={scene:null,loading:null,err:null};
+function loadScript(src){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=()=>rej(new Error('Could not load '+src.split('/').pop()));document.head.appendChild(sc)})}
+function loadDS5(){
+  if(!DS5.loading)DS5.loading=(async()=>{const T=V3.THREE;
+    if(!T.GLTFLoader)await loadScript('https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js');
+    const gl=await new Promise((res,rej)=>new T.GLTFLoader().load(window.DS5_GLB_URL||'dualsense.glb',res,undefined,rej));return gl.scene})();
+  return DS5.loading;
+}
+async function envLight(){
+  const T=V3.THREE;if(V3.envDone)return;V3.envDone=true;
+  try{if(!T.RoomEnvironment)await loadScript('https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/environments/RoomEnvironment.js');
+    const pm=new T.PMREMGenerator(V3.r);V3.scene.environment=pm.fromScene(new T.RoomEnvironment(),.04).texture}catch(e){}
+}
+function buildDS5(){
+  const T=V3.THREE,id=++V3.buildId;$('v3Note').innerHTML='Loading the DualSense model…';if(V3.group){V3.scene.remove(V3.group);V3.group=null}V3.parts=null;
+  loadDS5().then(src=>{
+    if(id!==V3.buildId||gfx!=='ds')return;
+    const root=src.clone(true),P={glb:true,b:{},caps:[[],[]],trig:{6:[],7:[]}};
+    const meshes=o=>{const l=[];o.traverse(m=>{if(m.isMesh){m.material=m.material.clone();m.material.userData.base=m.material.color.clone();l.push(m)}});return l};
+    root.traverse(o=>{const m=/^(b|cap|t)(\d+)$/.exec(o.name||'');if(!m||o.userData.part)return;o.userData.part=true;const it={o,ms:meshes(o),z:o.position.z};
+      if(m[1]==='b')(P.b[m[2]]=P.b[m[2]]||[]).push(it);else if(m[1]==='cap')P.caps[+m[2]].push(it);else P.trig[+m[2]].push(it)});
+    root.traverse(o=>{if(o.isMesh&&!o.material.userData.base)o.material=o.material.clone();if(o.isMesh&&o.material.emissiveMap)V3.lightMat=o.material});
+    root.scale.setScalar(4);const g=new T.Group();g.add(root);
+    if(V3.group)V3.scene.remove(V3.group);V3.group=g;V3.parts=P;V3.scene.add(g);
+    $('v3Note').innerHTML='Drag to spin · scroll to zoom · 3D model: <a href="https://sketchfab.com/3d-models/playstation-5-dualsense-878c1f882808477ab81c2fe86d5a3936" target="_blank" rel="noopener" style="color:inherit">“Playstation 5 Dualsense” by AHarmlessPotato</a>, CC BY 4.0';
+  }).catch(e=>{DS5.loading=null;if(id!==V3.buildId)return;$('v3Note').textContent='The detailed model could not load ('+e.message+'). Showing the simple one.';buildSimple3D()});
+}
+function build3D(){
+  const T0=V3.THREE;if(!T0)return;
+  if(!V3.r){V3.r=new T0.WebGLRenderer({antialias:true,alpha:true});V3.r.outputEncoding=T0.sRGBEncoding;V3.r.toneMapping=T0.ACESFilmicToneMapping;V3.r.toneMappingExposure=1.05}
+  if(gfx==='ds'){buildSimple3D(true);envLight();buildDS5();return}
+  V3.buildId=(V3.buildId||0)+1;$('v3Note').textContent='Drag to spin it any direction · scroll or pinch to zoom';buildSimple3D();
+}
+function buildSimple3D(setupOnly){
+  const T=V3.THREE;if(!T)return;const host=$('v3Host');
+  if(!V3.scene){V3.r.setPixelRatio(Math.min(2,devicePixelRatio||1));host.appendChild(V3.r.domElement);
+    V3.scene=new T.Scene();V3.cam=new T.PerspectiveCamera(32,1,.1,100);
+    V3.scene.add(new T.HemisphereLight(0xffffff,0x231d3a,.85));const dl=new T.DirectionalLight(0xffffff,1.05);dl.position.set(5,8,7);const fl=new T.DirectionalLight(0xdcd6ff,.35);fl.position.set(-7,2,6);V3.scene.add(fl);V3.scene.add(dl);const bl=new T.DirectionalLight(0xb9a6ff,.5);bl.position.set(-6,-3,-8);V3.scene.add(bl);
+    new ResizeObserver(()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;V3.r.setSize(w,h,false);V3.cam.aspect=w/h;V3.cam.updateProjectionMatrix()}).observe(host);
+    let drag=null;host.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY};host.setPointerCapture(e.pointerId);V3.spin=false;$('v3Spin').classList.remove('on')});
+    host.addEventListener('pointermove',e=>{if(!drag)return;V3.ry+=(e.clientX-drag.x)*.01;V3.rx+=(e.clientY-drag.y)*.01;drag={x:e.clientX,y:e.clientY}});
+    host.addEventListener('pointerup',()=>drag=null);host.addEventListener('pointercancel',()=>drag=null);
+    host.addEventListener('wheel',e=>{e.preventDefault();V3.zoom=Math.max(7,Math.min(26,V3.zoom*(1+e.deltaY*.001)))},{passive:false});}
+  if(setupOnly)return;
+  if(V3.group)V3.scene.remove(V3.group);V3.lightMat=null;
+  const g=new T.Group(),root=mainSvg.querySelector(`[data-gfx="${gfx}"]`),inv=mainSvg.getScreenCTM().inverse();
+  const Mx=el=>{const m=inv.multiply(el.getScreenCTM());return new DOMMatrix([m.a,m.b,m.c,m.d,m.e,m.f])},map=(x,y)=>[(x-400)/100,-(y-250)/100];
+  const mat=c=>new T.MeshStandardMaterial({color:c,roughness:.55,metalness:.05});
+  const bodyMat=mat(0xf3f2f8),backMat=mat(0xe7e5ef),btnCol=0xe2e0ea,FZ=.52;
+  const shapes=[];root.querySelectorAll('.body').forEach(el=>shapes.push(...pathShapes(T,el.getAttribute('d'),Mx(el),map)));
+  shapes.forEach(sh=>{
+    const geo=new T.ExtrudeGeometry(sh,{depth:.62,bevelEnabled:true,bevelThickness:.21,bevelSize:.2,bevelSegments:10,curveSegments:40});geo.translate(0,0,-.31);g.add(new T.Mesh(geo,bodyMat));
+  });
+  const parts={b:{},caps:[[],[]],trig:{6:[],7:[]}};
+  const center=el=>{const bb=el.getBBox(),M=Mx(el),pts=[[bb.x,bb.y],[bb.x+bb.width,bb.y],[bb.x,bb.y+bb.height],[bb.x+bb.width,bb.y+bb.height]].map(([x,y])=>M.transformPoint(new DOMPoint(x,y)));
+    const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);return{c:map((x0+x1)/2,(y0+y1)/2),w:(x1-x0)/100,h:(y1-y0)/100}};
+  const label=(txt,r)=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');x.fillStyle='#22222c';x.font='600 64px Inter,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(txt,64,68);
+    const m=new T.Mesh(new T.CircleGeometry(r*.85,32),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true}));return m};
+  root.querySelectorAll('[data-b]').forEach(el=>{
+    const i=+el.dataset.b;if(i===10||i===11)return;const k=center(el);let mesh;
+    if(el.tagName==='circle'){const r=+el.getAttribute('r')/100,hgt=r>.25?.1:.08;mesh=new T.Mesh(new T.CylinderGeometry(r,r*1.04,hgt,40),mat(btnCol));mesh.rotation.x=Math.PI/2;mesh.position.set(k.c[0],k.c[1],FZ+hgt/2);
+      const t=root.querySelector(`text[data-g="${i}"]`);if(t){const lb=label(t.textContent,r);lb.position.set(k.c[0],k.c[1],FZ+hgt+.002);g.add(lb)}}
+    else{const top=k.c[1]>2;const dep=i===4||i===5?.42:i===17&&gfx==='ds'?.03:.07;mesh=new T.Mesh(new T.BoxGeometry(Math.max(.06,k.w),Math.max(.06,k.h),dep),mat(btnCol));
+      mesh.position.set(k.c[0],k.c[1],i===4||i===5?.05:FZ+dep/2);if(i===19||i===20){mesh.position.z=-.42}}
+    mesh.userData.z=mesh.position.z;g.add(mesh);(parts.b[i]=parts.b[i]||[]).push(mesh);
+  });
+  root.querySelectorAll('[data-t]').forEach(el=>{const i=+el.dataset.t,k=center(el);const pv=new T.Group();pv.position.set(k.c[0],k.c[1]-k.h/2+.1,-.2);
+    const m=new T.Mesh(new T.BoxGeometry(k.w*.92,k.h,.38),mat(btnCol));m.position.y=k.h/2-.1;pv.add(m);g.add(pv);parts.trig[i].push({pv,m})});
+  root.querySelectorAll('[data-cap]').forEach(el=>{const s=+el.dataset.cap,cap=el.querySelector('.cap'),k=center(cap),r=+cap.getAttribute('r')/100,mv=+el.dataset.mv/100;
+    const well=new T.Mesh(new T.CylinderGeometry(r*1.38,r*1.38,.03,40),mat(0x2a2a34));well.rotation.x=Math.PI/2;well.position.set(k.c[0],k.c[1],FZ+.015);g.add(well);
+    const pv=new T.Group();pv.position.set(k.c[0],k.c[1],FZ);const stem=new T.Mesh(new T.CylinderGeometry(r*.35,r*.45,.22,20),mat(0x3a3a46));stem.rotation.x=Math.PI/2;stem.position.z=.11;pv.add(stem);
+    const top=new T.Mesh(new T.CylinderGeometry(r,r*.92,.12,40),mat(btnCol));top.rotation.x=Math.PI/2;top.position.z=.27;pv.add(top);
+    const ring=new T.Mesh(new T.TorusGeometry(r*.78,.018,8,40),mat(0xbcbac8));ring.position.z=.335;pv.add(ring);g.add(pv);parts.caps[s].push({pv,top,mv,i:10+s})});
+  V3.group=g;V3.parts=parts;V3.scene.add(g);
+}
+const FZ3=.52;
+let V3HI=null;
+function tintGlb(it,on,amt=1){V3HI=V3HI||new V3.THREE.Color(0x7b4dff);it.ms.forEach(m=>{const b=m.material.userData.base;if(!b)return;m.material.color.copy(b);if(on)m.material.color.lerp(V3HI,.8*amt)})}
+function paint3D(pad){
+  if(!V3.parts||!V3.r)return;const P=V3.parts,bs=pad?pad.buttons:[],ax=pad?pad.axes:[],hi=0x7b4dff;
+  if(P.glb){
+    for(const k in P.b){const on=bOn(bs[+k]);P.b[k].forEach(it=>{it.o.position.z=it.z-(on?.012:0);tintGlb(it,on)})}
+    [6,7].forEach(i=>{const v=bVal(bs[i]);P.trig[i].forEach(it=>{it.o.rotation.x=-v*.45;tintGlb(it,v>.05,Math.min(1,v*1.2))})});
+    [0,1].forEach(s=>{const x=clamp(ax[s*2]||0),y=clamp(ax[s*2+1]||0),cl=bOn(bs[10+s]);P.caps[s].forEach(it=>{it.o.rotation.set(y*.38,x*.38,0);it.o.position.z=it.z-(cl?.012:0);tintGlb(it,cl||Math.hypot(x,y)>dz,cl?1:.55)})});
+    if(V3.lightMat)V3.lightMat.emissive.setRGB(LT.rgb[0]/255,LT.rgb[1]/255,LT.rgb[2]/255);
+  }else{
+  for(const k in P.b){const on=bOn(bs[+k]);P.b[k].forEach(m=>{m.material.color.setHex(on?hi:0xe2e0ea);m.position.z=m.userData.z-(on?.035:0)})}
+  [6,7].forEach(i=>{const v=bVal(bs[i]);P.trig[i].forEach(t=>{t.pv.rotation.x=-v*.5;t.m.material.color.setHex(v>.05?hi:0xe2e0ea)})});
+  [0,1].forEach(s=>{const x=clamp(ax[s*2]||0),y=clamp(ax[s*2+1]||0),cl=bOn(bs[10+s]),on=Math.hypot(x,y)>dz||cl;P.caps[s].forEach(c=>{c.pv.rotation.y=x*.45;c.pv.rotation.x=y*.45;c.pv.position.z=FZ3-(cl?.05:0);c.top.material.color.setHex(on?0xc3b1ff:0xe2e0ea)})});
+  }
+  const g=V3.group;if(V3.spin)V3.ry+=.008;
+  const T=V3.THREE,qv=new T.Quaternion().setFromEuler(new T.Euler(V3.rx,V3.ry,0,'YXZ'));
+  if(V3.motion&&pad&&pad.motion){const m=MO.qModel;g.quaternion.copy(qv.multiply(new T.Quaternion(m[1],m[2],m[3],m[0])))}else g.quaternion.copy(qv);
+  V3.cam.position.set(0,0,V3.zoom);V3.cam.lookAt(0,0,0);V3.r.render(V3.scene,V3.cam);
+}
+async function set3D(on){
+  if(on&&!V3.THREE){if(V3.loading)return;V3.loading=true;$('v3Note').textContent='Loading the 3D engine…';document.body.classList.add('v3');
+    try{V3.THREE=await loadThree()}catch(e){V3.loading=false;document.body.classList.remove('v3');$('b3d').classList.remove('on');setT('wakeOut','');alert3D(e.message);return}V3.loading=false;$('v3Note').textContent='Drag to spin it any direction · scroll or pinch to zoom'}
+  V3.on=on;if(on&&CMP){CMP=false;document.body.classList.remove('cmp');$('bCmp').classList.remove('on')}
+  document.body.classList.toggle('v3',on);$('b3d').classList.toggle('on',on);if(on)build3D();
+}
+function alert3D(m){$('empty').hidden=false;$('empty').innerHTML=`<b>3D mode couldn't start</b>${m}`;setTimeout(()=>{lastId=null},4000)}
+$('b3d').onclick=()=>set3D(!V3.on);
+$('v3Spin').onclick=()=>{V3.spin=!V3.spin;$('v3Spin').classList.toggle('on',V3.spin)};
+$('v3Mot').onclick=()=>{V3.motion=!V3.motion;$('v3Mot').classList.toggle('on',V3.motion);if(V3.motion){V3.rx=-.5;V3.ry=0;V3.spin=false;$('v3Spin').classList.remove('on');moReset()}if(V3.motion&&!(curPad&&curPad.motion))$('v3Note').textContent='Follow motion needs a DualSense or DualShock 4 on WebHID (or the demo).'};
+$('v3Reset').onclick=()=>{V3.rx=V3.motion?-.5:-.25;V3.ry=V3.motion?0:.35;V3.zoom=13;moReset()};
+
+// ---------- main loop ----------
+function onPress(i,now){S.down[i]=now;sfx(i);if(!S.seen.has(i)){S.seen.add(i);const c=$('c'+i);c&&c.classList.add('seen');updTested()}gamePress(i,now)}
+function update(pad,now){
+  curPad=pad;if(pad.id+sel+!!pad.hid+!!pad.mapped!==lastId){lastId=pad.id+sel+!!pad.hid+!!pad.mapped;onPad(pad);updLights();updDsTip(pad)}$('empty').hidden=true;
+  if(!pad.hid&&pad.timestamp!==S.lastTs){S.upd++;S.lastTs=pad.timestamp;TM.push(now);if(!$('wake').hidden&&S.sawInput)$('wake').hidden=true}
+  if(now-S.lastSec>=1000){setT('sUps',String(Math.round(S.upd*1000/(now-S.lastSec))));S.upd=0;S.lastSec=now}
+  pad.buttons.forEach((b,i)=>{
+    const v=bVal(b),p=bOn(b),prev=S.prev[i],chip=$('c'+i);if(p)S.sawInput=true;
+    if(p!==prev){S.prev[i]=p;chip&&chip.classList.toggle('on',p);if(p)onPress(i,now)}
+    if(chip){const s=v.toFixed(2);if(chip.dataset.v!==s){chip.dataset.v=s;chip.lastChild.textContent=s}}
+    if(i===6||i===7){S.tmax[i]=Math.max(S.tmax[i],v);$('tb'+i).style.width=v*100+'%';$('tm'+i).style.left=`calc(${S.tmax[i]*100}% - 2px)`;setT('tv'+i,v.toFixed(2))}
+  });
+  paint(MC,pad);
+  const full=S.tmax[6]>=.99&&S.tmax[7]>=.99;setT('trigOut',full?'Both triggers reach full range.':`Furthest pull: ${S.tmax[6].toFixed(2)} / ${S.tmax[7].toFixed(2)}`);$('trigOut').className='small '+(full?'okc':'');
+  const ax=pad.axes;
+  for(let s=0;s<2;s++){
+    const x=ax[s*2]||0,y=ax[s*2+1]||0,m=Math.hypot(x,y);
+    setT('v'+s*2,fmt(x));setT('v'+(s*2+1),fmt(y));
+    const raw=pad.rawAxes;setT('r'+s*2,String(raw?raw[s*2]:Math.round((x+1)*127.5)));setT('r'+(s*2+1),String(raw?raw[s*2+1]:Math.round((y+1)*127.5)));
+    const tr=S.trail[s];tr.push([x,y]);if(tr.length>24)tr.shift();
+    if(m>.3){const b=Math.floor((Math.atan2(y,x)+Math.PI)/(Math.PI*2)*72)%72;if(m>S.circ[s][b])S.circ[s][b]=Math.min(m,1.5)}
+    drawPlot(s,x,y);
+    if(S.drift){S.drift.max[s]=Math.max(S.drift.max[s],m);S.drift.sum[s]+=m}
+  }
+  if(S.drift){S.drift.n++;const left=3-(now-S.drift.t0)/1000;if(left<=0)finishDrift();else setT('driftOut',`Hands off… ${left.toFixed(1)} s`)}
+  if(!pad.hid)snapFeed(ax,now);
+  traceFeed(ax);if(tabOpen('trace'))drawTrace(ax);
+  comboTick(pad,now);
+  if(pad.motion)motionFeed(pad.motion,now);
+  const ts=getTouches(pad);drawTouches(ts);
+  gameTick(now);
+  if(!(cache.slowT>now-150)){cache.slowT=now;
+    [0,1].forEach(s=>{const f=[...S.circ[s]].filter(v=>v>0);
+      if(f.length<64){S.circErr[s]=null;setT('circ'+s,`Circularity: ${f.length}/72 sampled`);$('circ'+s).className='circ'}
+      else{const err=f.reduce((a,v)=>a+Math.abs(v-1),0)/f.length*100;S.circErr[s]=err;setT('circ'+s,`Circularity: ${err.toFixed(1)}% avg error`);$('circ'+s).className='circ '+(err<8?'okc':'warnc')}});
+    const rows=[];
+    if(ts)rows.push(['Fingers',ts.length?ts.map((t,k)=>`#${k+1} ${Math.round(t.x*1920)}, ${Math.round(t.y*1080)}`).join('   '):'none']);
+    if(pad.motion)rows.push(['Gyro',pad.motion.g.join('  ')],['Accel',pad.motion.a.join('  ')]);
+    if(pad.battery)rows.push(['Battery',`${pad.battery.pct}%${pad.battery.charging?' · charging':''}`]);
+    setH('sense',rows.map(r=>`<span>${r[0]}</span><b>${r[1]}</b>`).join(''));
+    $('senseHint').hidden=!!(pad.hid||pad.demo||ts);
+    setT('extraAx',ax.length>4?'Other axes: '+ax.slice(4).map((v,i)=>`A${i+4} ${fmt(v)}`).join(' · '):'');
+    if(tabOpen('snap'))renderSnap();if(tabOpen('time'))renderTiming(now,pad);if(tabOpen('report'))renderReport();
+    $('moNote').hidden=!!pad.motion;
+  }
+}
+function idle(now){
+  if(lastId!==null){lastId=null;curPad=null;$('name').textContent='No controller';$('meta').textContent='';$('dot').classList.remove('on');$('wake').hidden=true;
+    paint(MC,null);S.prev=[];updLights();$('dsTip').hidden=true;document.querySelectorAll('.chip.on').forEach(c=>c.classList.remove('on'));if(MC.touch)MC.touch.innerHTML='';$('mGp').classList.add('on');$('mHid').classList.remove('on')}
+  $('empty').hidden=CMP;[0,1].forEach(s=>drawPlot(s,0,0));setT('sUps','0');
+}
+function frame(now){
+  try{if(W.active)wizTick(now)}catch(e){console.error(e)}
+  try{const pad=getPad(now);pad?update(pad,now):idle(now)}catch(e){console.error(e)}
+  try{if(CMP)cmpTick(now)}catch(e){console.error(e)}
+  try{if(V3.on)paint3D(curPad)}catch(e){console.error(e)}
+  requestAnimationFrame(frame);
+}
+
+function finishDrift(){
+  const d=S.drift;S.drift=null;const r=[0,1].map(s=>({max:d.max[s],avg:d.sum[s]/Math.max(1,d.n)}));S.driftRes=r;cache.driftOut=null;
+  $('driftOut').innerHTML=['Left','Right'].map((n,s)=>`${n}: max ${r[s].max.toFixed(3)}, avg ${r[s].avg.toFixed(3)} <b class="${r[s].max>dz?'warnc':'okc'}">${r[s].max>dz?'above deadzone':'OK'}</b>`).join('<br>');
+}
+$('bDrift').onclick=()=>{if(!demo&&!lastId){$('driftOut').textContent='Connect a controller first.';return}S.drift={t0:performance.now(),max:[0,0],sum:[0,0],n:0}};
+function resetTests(full=true){
+  S.seen.clear();S.tmax={6:0,7:0};S.circ=[new Float32Array(72),new Float32Array(72)];S.circErr=[null,null];S.trail=[[],[]];S.ttrail=[];
+  document.querySelectorAll('.chip.seen').forEach(c=>c.classList.remove('seen'));updTested();
+  if(full){CH.list=[];CH.tok=null;SB.hist=[];S.driftRes=null;trReset();$('combo').innerHTML='';$('driftOut').textContent='Take your thumbs off both sticks, then measure.'}
+}
+$('bReset').onclick=e=>{e.preventDefault();e.stopPropagation();resetTests(true)};
+$('dz').oninput=e=>{dz=+e.target.value;$('dzV').textContent=dz.toFixed(2)};
+
+// ---------- rumble ----------
+// Switch 2 Pro HD rumble: HID output report 0x02, left block at 0, right at 16; each block = 0x50|seq then a 5-byte frame
+// (10-bit fields, little endian: high freq, high amp, low freq, low amp). Amplitude capped at 453, SDL's strongest normal rumble.
+const SW2R={dev:null,seq:0,timer:null};
+const sw2Frame=(hf,ha,lf,la)=>[hf&255,((hf>>8)|(ha<<2))&255,((ha>>6)|(lf<<4))&255,((lf>>4)|(la<<6))&255,(la>>2)&255];
+const isSW2=()=>(H.dev&&H.kind==='sw2')||(curPad&&/Vendor:\s*057e.*Product:\s*2069/i.test(curPad.id)&&!curPad.demo);
+async function sw2Dev(){
+  if(H.dev&&H.kind==='sw2')return H.dev;if(SW2R.dev&&SW2R.dev.opened)return SW2R.dev;
+  if(!('hid' in navigator))throw new Error('WebHID is not available in this browser');
+  const ok=d=>d.vendorId===0x057e&&d.productId===0x2069&&d.collections.some(c=>(c.outputReports||[]).some(r=>r.reportId===2));
+  let d=(await navigator.hid.getDevices()).find(ok);
+  if(!d){const list=await navigator.hid.requestDevice({filters:[{vendorId:0x057e,productId:0x2069}]});d=list.find(ok)||list[0]}
+  if(!d)throw new Error('No controller chosen');if(!d.opened)await d.open();SW2R.dev=d;return d;
+}
+async function sw2Send(d,fr){const r=new Uint8Array(63),s=0x50|(SW2R.seq++&15);r[0]=s;r.set(fr,1);r[16]=s;r.set(fr,17);await d.sendReport(2,r)}
+function sw2Stop(){clearInterval(SW2R.timer);SW2R.timer=null;const d=SW2R.dev&&SW2R.dev.opened?SW2R.dev:H.dev&&H.kind==='sw2'?H.dev:null;if(d)sw2Send(d,[0,0,0,0,0]).catch(()=>{})}
+async function sw2Rumble(strong,weak,dur){
+  const d=await sw2Dev();clearInterval(SW2R.timer);
+  const amp=v=>Math.round(Math.max(0,Math.min(1,v))*453),fr=sw2Frame(0x187,amp(weak),0x112,amp(strong)),end=performance.now()+dur;
+  await sw2Send(d,fr);SW2R.timer=setInterval(()=>{if(performance.now()>=end)sw2Stop();else sw2Send(d,fr).catch(()=>sw2Stop())},8);
+}
+function apiPad(){try{return navigator.getGamepads()[sel]}catch(e){return null}}
+async function rumble(type,strong,weak,dur){
+  const out=$('rumbleOut');
+  if(!demo&&isSW2()){if(type!=='dual-rumble'){out.textContent='The Switch 2 Pro has no trigger motors. Use Play instead.';return}
+    try{await sw2Rumble(strong,weak,dur);out.textContent='HD rumble sent to the Switch 2 Pro.'}catch(e){out.textContent=e.name==='NotFoundError'?'No controller chosen.':blockedMsg('WebHID',e)}return}
+  if(!demo&&H.dev&&(H.kind==='ds'||H.kind==='ds4')&&type==='dual-rumble'){
+    try{await padSend({strong:Math.round(strong*255),weak:Math.round(weak*255)});out.textContent='Rumble sent over WebHID.';setTimeout(()=>padSend({strong:0,weak:0}).catch(()=>{}),dur)}catch(e){out.textContent='Rumble failed: '+e.message}return}
+  const pad=demo?null:apiPad();
+  if(!pad){out.textContent=demo?'Turn off the demo and connect a controller to feel rumble.':'Connect a controller first.';return}
+  const act=pad.vibrationActuator||(pad.hapticActuators&&pad.hapticActuators[0]);
+  if(!act){out.textContent='No rumble motors exposed by this browser for this controller.';return}
+  try{
+    if(act.playEffect){const p=type==='trigger-rumble'?{duration:dur,leftTrigger:strong,rightTrigger:weak,strongMagnitude:0,weakMagnitude:0}:{duration:dur,strongMagnitude:strong,weakMagnitude:weak};
+      const r=await act.playEffect(type,p);out.textContent=r==='complete'?'Rumble played.':'Rumble: '+r}
+    else if(act.pulse){await act.pulse(strong,dur);out.textContent='Pulse played.'}
+  }catch(e){out.textContent=type==='trigger-rumble'?'This controller or browser does not support trigger rumble.':'Rumble failed: '+e.message}
+}
+['rs','rw','rd'].forEach(id=>$(id).oninput=()=>{$('rsV').textContent=(+$('rs').value).toFixed(2);$('rwV').textContent=(+$('rw').value).toFixed(2);$('rdV').textContent=$('rd').value+' ms'});
+$('bPlay').onclick=()=>rumble('dual-rumble',+$('rs').value,+$('rw').value,+$('rd').value);
+$('bTrig').onclick=()=>rumble('trigger-rumble',+$('rs').value,+$('rw').value,+$('rd').value);
+$('bStop').onclick=()=>{sw2Stop();const p=apiPad();try{p&&p.vibrationActuator&&p.vibrationActuator.reset()}catch(e){}if(H.dev)padSend({strong:0,weak:0}).catch(()=>{});$('rumbleOut').textContent='Stopped.'};
+$('bRumble').onclick=()=>{showTab('rumble');rumble('dual-rumble',1,1,400)};
+
+// ---------- tabs + toolbar ----------
+const TABS=['drift','snap','trace','time','rumble','lights','motion','games','inputs','report','raw'];
+function showTab(t){document.querySelectorAll('.tabbar button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));TABS.forEach(k=>$('p-'+k).hidden=k!==t);cache.slowT=0;if(t==='report')renderReport()}
+document.querySelector('.tabbar').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b)showTab(b.dataset.t)});
+$('bMute').onclick=()=>setPack(pack==='off'?lastPack:'off');
+$('sndPack').addEventListener('click',e=>{const b=e.target.closest('[data-pk]');if(b)setPack(b.dataset.pk)});
+$('sndVol').value=vol;$('sndVolV').textContent=vol.toFixed(2);$('sndVol').oninput=e=>{vol=+e.target.value;ls.set('ct:vol',vol);$('sndVolV').textContent=vol.toFixed(2);if(master)master.gain.value=vol};
+setPack(pack==='off'?'off':pack);
+$('bFull').onclick=()=>{try{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{})}catch(e){}};
+$('bLayout').onclick=()=>{const k=Object.keys(GFX);setGraphic(k[(k.indexOf(gfx)+1)%k.length])};
+function toggleDemo(){demo=!demo;lastId=null;S.prev=[];$('bDemo').title=demo?'Stop demo':'Demo input';$('bDemo').classList.toggle('on',demo);document.querySelectorAll('.chip.on').forEach(e=>e.classList.remove('on'))}
+$('bDemo').onclick=toggleDemo;$('bDemo2').onclick=toggleDemo;
+$('mGp').onclick=()=>closeHid();
+['mHid','bHid','bHid2','bHidE','bWakeHid','bDsHid'].forEach(id=>$(id).onclick=connectHid);
+$('bDsTipX').onclick=()=>{tipDismissed=true;$('dsTip').hidden=true};
+['bWake','bWake2'].forEach(id=>$(id).onclick=wakeSwitch2);
+$('bHidClose').onclick=()=>closeHid();
+window.addEventListener('gamepadconnected',()=>{slotKey='';lastId=null;autoHid()});
+navigator.hid&&navigator.hid.addEventListener('connect',()=>autoHid());
+window.addEventListener('gamepaddisconnected',()=>{slotKey='';lastId=null});
+setGraphic('ds');updLights();autoHid();
+if(location.hash==='#overlay')setOverlay(true);
+if(!navigator.getGamepads)$('empty').innerHTML='<b>This browser does not support the Gamepad API</b>Try Chrome, Edge, Firefox or Safari.';
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
